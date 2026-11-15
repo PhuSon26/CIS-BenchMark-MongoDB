@@ -1,7 +1,6 @@
 # =========================================
 # 1. CREATE VPC
 # =========================================
-
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -12,15 +11,13 @@ resource "aws_vpc" "main" {
   }
 }
 
-
 # =========================================
 # 2. CREATE PUBLIC SUBNET
 # =========================================
-
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = var.public_subnet_cidr
-  availability_zone       = "us-east-1a"
+  availability_zone       = "us-west-2a"
   map_public_ip_on_launch = true
 
   tags = {
@@ -28,15 +25,13 @@ resource "aws_subnet" "public" {
   }
 }
 
-
 # =========================================
 # 3. CREATE PRIVATE SUBNET
 # =========================================
-
 resource "aws_subnet" "private" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = var.private_subnet_cidr
-  availability_zone       = "us-east-1a"
+  availability_zone       = "us-west-2a"
   map_public_ip_on_launch = false
 
   tags = {
@@ -44,11 +39,9 @@ resource "aws_subnet" "private" {
   }
 }
 
-
 # =========================================
 # 4. CREATE INTERNET GATEWAY
 # =========================================
-
 resource "aws_internet_gateway" "igw" {
   vpc_id = aws_vpc.main.id
 
@@ -57,11 +50,9 @@ resource "aws_internet_gateway" "igw" {
   }
 }
 
-
 # =========================================
 # 5. CREATE PUBLIC ROUTE TABLE
 # =========================================
-
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
@@ -75,11 +66,9 @@ resource "aws_route_table" "public" {
   }
 }
 
-
 # =========================================
 # 6. ASSOCIATE PUBLIC SUBNET
 # =========================================
-
 resource "aws_route_table_association" "public" {
   subnet_id      = aws_subnet.public.id
   route_table_id = aws_route_table.public.id

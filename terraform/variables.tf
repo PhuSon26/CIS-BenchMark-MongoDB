@@ -42,7 +42,7 @@ variable "controller_instance_type" {
 variable "mongodb_instance_type" {
   description = "EC2 type for MongoDB"
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 }
 
 # Number of MongoDB servers
@@ -61,7 +61,6 @@ variable "root_volume_size" {
 # =========================================
 # SSH KEY PAIR
 # =========================================
-
 variable "key_pair_name" {
   description = "Existing AWS EC2 Key Pair name"
   type        = string
@@ -70,7 +69,6 @@ variable "key_pair_name" {
 # =========================================
 # ADMINISTRATOR PUBLIC IP
 # =========================================
-
 variable "admin_ip_cidr" {
   description = "Administrator public IPv4 CIDR for SSH"
   type        = string

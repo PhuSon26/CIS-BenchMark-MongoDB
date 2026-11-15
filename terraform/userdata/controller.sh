@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -euxo pipefail
 
@@ -6,16 +5,28 @@ set -euxo pipefail
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y ansible git
 
-# 2. Clone repository from GitHub
-REPO_DIR="/home/ubuntu/CIS-BenchMark-MongoDB"
+# 2. Configure SSH client on Controller for MongoDB private subnet
+mkdir -p /home/ubuntu/.ssh
+cat > /home/ubuntu/.ssh/config <<'SSHCFG'
+Host 10.0.2.*
+  User ubuntu
+  IdentityFile ~/.ssh/cis-keypair.pem
+  IdentityFile ~/.ssh/id_rsa
+  StrictHostKeyChecking accept-new
+SSHCFG
+chmod 700 /home/ubuntu/.ssh
+chmod 600 /home/ubuntu/.ssh/config
+chown -R ubuntu:ubuntu /home/ubuntu/.ssh
 
+# 3. Clone repository from GitHub (non-fatal if repo is private/unavailable)
+REPO_DIR="/home/ubuntu/CIS-BenchMark-MongoDB"
 if [ ! -d "$REPO_DIR/.git" ]; then
     runuser -u ubuntu -- git clone \
         https://github.com/PhuSon26/CIS-BenchMark-MongoDB.git \
-        "$REPO_DIR"
+        "$REPO_DIR" || mkdir -p "$REPO_DIR"
 fi
 
-# 3. Create Ansible inventory
+# 4. Create Ansible inventory
 ANSIBLE_DIR="$REPO_DIR/ansible"
 mkdir -p "$ANSIBLE_DIR"
 
@@ -26,13 +37,16 @@ controller ansible_connection=local
 [mongodb]
 ${mongodb_hosts}
 
+[mongodb_nodes:children]
+mongodb
+
 [mongodb:vars]
 ansible_user=ubuntu
 ansible_become=true
 ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
 INVENTORY
 
-# 4. Set ownership
+# 5. Set ownership
 chown -R ubuntu:ubuntu "$REPO_DIR"
 
 echo "====================================="
