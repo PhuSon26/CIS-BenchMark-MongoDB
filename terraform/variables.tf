@@ -42,7 +42,7 @@ variable "controller_instance_type" {
 variable "mongodb_instance_type" {
   description = "EC2 type for MongoDB"
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 }
 
 # Number of MongoDB servers

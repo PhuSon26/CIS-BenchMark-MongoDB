@@ -85,19 +85,6 @@ resource "aws_vpc_security_group_ingress_rule" "mongodb_replication" {
   description = "MongoDB Replica Set communication"
 }
 
-# Allow Prometheus to collect MongoDB metrics
-resource "aws_vpc_security_group_ingress_rule" "mongodb_exporter" {
-  security_group_id = aws_security_group.mongodb.id
-
-  referenced_security_group_id = aws_security_group.controller.id
-
-  from_port   = 9216
-  to_port     = 9216
-  ip_protocol = "tcp"
-
-  description = "MongoDB Exporter access from Controller"
-}
-
 # Allow MongoDB outbound traffic via NAT
 resource "aws_vpc_security_group_egress_rule" "mongodb_outbound" {
   security_group_id = aws_security_group.mongodb.id
