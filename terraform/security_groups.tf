@@ -1,7 +1,6 @@
 # =========================================
 # 1. CONTROLLER SECURITY GROUP
 # =========================================
-
 resource "aws_security_group" "controller" {
   name        = "${var.project_name}-controller-sg"
   description = "Security group for Ansible Controller"
@@ -11,7 +10,6 @@ resource "aws_security_group" "controller" {
     Name = "${var.project_name}-controller-sg"
   }
 }
-
 
 # Allow SSH from administrator public IP
 resource "aws_vpc_security_group_ingress_rule" "controller_ssh" {
@@ -25,7 +23,6 @@ resource "aws_vpc_security_group_ingress_rule" "controller_ssh" {
   description = "SSH from administrator IP"
 }
 
-
 # Allow Controller outbound traffic
 resource "aws_vpc_security_group_egress_rule" "controller_outbound" {
   security_group_id = aws_security_group.controller.id
@@ -36,11 +33,9 @@ resource "aws_vpc_security_group_egress_rule" "controller_outbound" {
   description = "Allow outbound traffic"
 }
 
-
 # =========================================
 # 2. MONGODB SECURITY GROUP
 # =========================================
-
 resource "aws_security_group" "mongodb" {
   name        = "${var.project_name}-mongodb-sg"
   description = "Security group for MongoDB servers"
@@ -50,7 +45,6 @@ resource "aws_security_group" "mongodb" {
     Name = "${var.project_name}-mongodb-sg"
   }
 }
-
 
 # Allow SSH from Controller
 resource "aws_vpc_security_group_ingress_rule" "mongodb_ssh" {
@@ -65,7 +59,6 @@ resource "aws_vpc_security_group_ingress_rule" "mongodb_ssh" {
   description = "SSH from Controller"
 }
 
-
 # Allow MongoDB connections from Controller
 resource "aws_vpc_security_group_ingress_rule" "mongodb_controller" {
   security_group_id = aws_security_group.mongodb.id
@@ -78,7 +71,6 @@ resource "aws_vpc_security_group_ingress_rule" "mongodb_controller" {
 
   description = "MongoDB access from Controller"
 }
-
 
 # Allow communication between MongoDB nodes
 resource "aws_vpc_security_group_ingress_rule" "mongodb_replication" {
@@ -93,7 +85,6 @@ resource "aws_vpc_security_group_ingress_rule" "mongodb_replication" {
   description = "MongoDB Replica Set communication"
 }
 
-
 # Allow Prometheus to collect MongoDB metrics
 resource "aws_vpc_security_group_ingress_rule" "mongodb_exporter" {
   security_group_id = aws_security_group.mongodb.id
@@ -106,7 +97,6 @@ resource "aws_vpc_security_group_ingress_rule" "mongodb_exporter" {
 
   description = "MongoDB Exporter access from Controller"
 }
-
 
 # Allow MongoDB outbound traffic via NAT
 resource "aws_vpc_security_group_egress_rule" "mongodb_outbound" {

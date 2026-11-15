@@ -1,7 +1,6 @@
 # =========================================
 # 1. CREATE ELASTIC IP FOR NAT GATEWAY
 # =========================================
-
 resource "aws_eip" "nat" {
   domain = "vpc"
 
@@ -10,11 +9,9 @@ resource "aws_eip" "nat" {
   }
 }
 
-
 # =========================================
 # 2. CREATE NAT GATEWAY
 # =========================================
-
 resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
   subnet_id     = aws_subnet.public.id
@@ -28,11 +25,9 @@ resource "aws_nat_gateway" "main" {
   }
 }
 
-
 # =========================================
 # 3. CREATE PRIVATE ROUTE TABLE
 # =========================================
-
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 
@@ -46,11 +41,9 @@ resource "aws_route_table" "private" {
   }
 }
 
-
 # =========================================
 # 4. ASSOCIATE PRIVATE SUBNET
 # =========================================
-
 resource "aws_route_table_association" "private" {
   subnet_id      = aws_subnet.private.id
   route_table_id = aws_route_table.private.id
