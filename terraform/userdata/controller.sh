@@ -37,6 +37,9 @@ controller ansible_connection=local
 [mongodb]
 ${mongodb_hosts}
 
+[mongodb_nodes:children]
+mongodb
+
 [mongodb:vars]
 ansible_user=ubuntu
 ansible_become=true
