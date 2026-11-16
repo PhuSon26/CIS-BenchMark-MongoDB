@@ -44,6 +44,81 @@
     insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
   register: cis_4_remediation
 
+# 4.3 Ensure Encryption of Data in Transit TLS or SSL (Transport Encryption) (Automated)
+# Opt-in enforcement: set cis_4_3_enforce=true plus cert paths to actually
+# switch net.tls.mode to requireTLS. Default false = report-only, never break
+# existing clients by forcing TLS without certificates.
+
+- name: "CIS 4.3 | Resolve expected TLS settings"
+  ansible.builtin.set_fact:
+    cis_4_3_enforce: "{{ cis_4_3_enforce | default(false) }}"
+    cis_4_3_cert_path: "{{ cis_4_3_cert_path | default('/etc/ssl/mongodb.pem') }}"
+    cis_4_3_ca_path: "{{ cis_4_3_ca_path | default('/etc/ssl/caToValidateClientCertificates.pem') }}"
+    cis_4_3_certs_ready: false
+
+- name: "CIS 4.3 | Check TLS certificate files exist"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ cis_4_3_cert_path }}"
+    - "{{ cis_4_3_ca_path }}"
+  register: cis_4_3_cert_files
+  changed_when: false
+  failed_when: false
+  when: cis_4_3_enforce | bool
+
+- name: "CIS 4.3 | Abort if TLS certificates are missing"
+  ansible.builtin.fail:
+    msg: >-
+      CIS 4.3 enforcement requested (cis_4_3_enforce=true) but TLS certificate
+      file is missing: {{ item.item }} - provide certificateKeyFile/CAFile
+      before enforcing requireTLS.
+  loop: "{{ cis_4_3_cert_files.results | default([]) }}"
+  when:
+    - cis_4_3_enforce | bool
+    - item.stat is defined
+    - not item.stat.exists
+
+- name: "CIS 4.3 | Mark certificates ready"
+  ansible.builtin.set_fact:
+    cis_4_3_certs_ready: true
+  when:
+    - cis_4_3_enforce | bool
+    - cis_4_3_cert_files.results is defined
+    - cis_4_3_cert_files.results | length == 2
+    - cis_4_3_cert_files.results[0].stat.exists
+    - cis_4_3_cert_files.results[1].stat.exists
+
+- name: "CIS 4.3 | Ensure TLS mode is requireTLS"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ ]{4}mode:[ \t]*'
+    line: '    mode: requireTLS'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_3_mode
+  when: cis_4_3_certs_ready | default(false) | bool
+
+- name: "CIS 4.3 | Ensure certificateKeyFile is set"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ \t]*certificateKeyFile:[ \t]*'
+    line: '    certificateKeyFile: {{ cis_4_3_cert_path }}'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_3_cert
+  when: cis_4_3_certs_ready | default(false) | bool
+
+- name: "CIS 4.3 | Ensure CAFile is set"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ \t]*CAFile:[ \t]*'
+    line: '    CAFile: {{ cis_4_3_ca_path }}'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_3_ca
+  when: cis_4_3_certs_ready | default(false) | bool
+
 - name: "CIS 4.x | Validate MongoDB configuration"
   ansible.builtin.command:
     argv:
@@ -58,7 +133,7 @@
 
 - name: "CIS 4.x | Abort if configuration is invalid"
   ansible.builtin.fail:
-    msg: "Invalid MongoDB configuration after disabling weak TLS protocols - check /etc/mongod.conf"
+    msg: "Invalid MongoDB configuration after applying CIS 4.x transport encryption hardening - check /etc/mongod.conf"
   when: cis_4_validation.rc != 0
 
 - name: "CIS 4.x | Extract effective disabledProtocols"
@@ -118,6 +193,36 @@
       TLS1_0,TLS1_1 (control 4.2)
   when: cis_4_validation.rc == 0
 
+# 4.3 Ensure Encryption of Data in Transit TLS or SSL (Transport Encryption) (Automated)
+
+- name: "CIS 4.3 | Extract effective TLS certificate paths"
+  ansible.builtin.set_fact:
+    cis_4_3_effective_cert_key_file: >-
+      {%- set cfg = (cis_4_validation.stdout | from_yaml)
+            if (cis_4_validation.rc == 0 and (cis_4_validation.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set net = (cfg | default({}, true)).get('net') or {} -%}
+      {%- set tls = net.get('tls') or net.get('ssl') or {} -%}
+      {{- tls.get('certificateKeyFile', tls.get('PEMKeyFile', 'NOT_FOUND')) | default('NOT_FOUND', true) -}}
+    cis_4_3_effective_ca_file: >-
+      {%- set cfg = (cis_4_validation.stdout | from_yaml)
+            if (cis_4_validation.rc == 0 and (cis_4_validation.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set net = (cfg | default({}, true)).get('net') or {} -%}
+      {%- set tls = net.get('tls') or net.get('ssl') or {} -%}
+      {{- tls.get('CAFile', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+
+- name: "CIS 4.3 | Verify TLS is required for all connections"
+  ansible.builtin.assert:
+    that:
+      - "(cis_4_tls_mode | string | trim | lower) in ['requiretls', 'requiressl']"
+    fail_msg: >-
+      net.tls.mode must be requireTLS so all MongoDB network communication
+      is encrypted (control 4.3)
+  when:
+    - cis_4_validation.rc == 0
+    - cis_4_3_certs_ready | default(false) | bool
+
 - name: "CIS 4.x | Restart MongoDB when configuration changes"
   ansible.builtin.systemd:
     name: mongod
@@ -126,6 +231,9 @@
     cis_4_remediation.changed
     or cis_4_tls_section.changed
     or cis_4_net_section.changed
+    or (cis_4_3_mode.changed | default(false))
+    or (cis_4_3_cert.changed | default(false))
+    or (cis_4_3_ca.changed | default(false))
 
 - name: "CIS 4.x | Wait for MongoDB port"
   ansible.builtin.wait_for:
@@ -137,6 +245,9 @@
     cis_4_remediation.changed
     or cis_4_tls_section.changed
     or cis_4_net_section.changed
+    or (cis_4_3_mode.changed | default(false))
+    or (cis_4_3_cert.changed | default(false))
+    or (cis_4_3_ca.changed | default(false))
 
 - name: "CIS 4.x | Display hardening result"
   ansible.builtin.debug:
@@ -147,10 +258,20 @@
       disabled_protocols: "{{ cis_4_effective_csv }}"
       control_4_1: "PASS - legacy TLS protocols (TLS1_0, TLS1_1) are disabled"
       control_4_2: "PASS - weak protocols are disabled (TLS1_0,TLS1_1)"
+      control_4_3: >-
+        {{ 'PASS - TLS is required for all connections (mode: ' + (cis_4_tls_mode | string) + ')'
+           if ((cis_4_tls_mode | string | trim | lower) in ['requiretls', 'requiressl'])
+           else 'SKIPPED - requireTLS enforcement is opt-in (cis_4_3_enforce=false); mode is ' + (cis_4_tls_mode | string) }}
+      certificate_key_file: "{{ cis_4_3_effective_cert_key_file }}"
+      ca_file: "{{ cis_4_3_effective_ca_file }}"
       remediation_performed: >-
         {{ cis_4_remediation.changed
            or cis_4_tls_section.changed
-           or cis_4_net_section.changed }}
+           or cis_4_net_section.changed
+           or (cis_4_3_mode.changed | default(false))
+           or (cis_4_3_cert.changed | default(false))
+           or (cis_4_3_ca.changed | default(false)) }}
       note: >-
-        net.tls.mode is unchanged ({{ cis_4_tls_mode }}) - enabling TLS is
-        out of scope for controls 4.1/4.2 and is covered by control 4.3.
+        4.1/4.2 remediate disabledProtocols unconditionally. 4.3 requireTLS
+        enforcement is opt-in (set cis_4_3_enforce=true with existing
+        certificateKeyFile/CAFile) and does not change net.tls.mode by default.

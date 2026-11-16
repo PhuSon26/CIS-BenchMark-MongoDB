@@ -5,7 +5,7 @@
 - name: CIS 2.1 | Authentication
   ansible.builtin.import_tasks: 02_authentication.yaml
 
-- name: "CIS 4.1 | Transport Encryption"
+- name: "CIS 4.x | Transport Encryption (4.1/4.2/4.3)"
   ansible.builtin.import_tasks: 04_transport_encryption.yaml
 
 - name: CIS 5.x | Logging (5.1/5.3/5.4)

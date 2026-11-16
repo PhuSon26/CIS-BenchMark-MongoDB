@@ -131,3 +131,71 @@
         Set net.tls.disabledProtocols to TLS1_0,TLS1_1 in /etc/mongod.conf
         and restart mongod.
       remediation_performed: false
+
+# 4.3 Ensure Encryption of Data in Transit TLS or SSL (Transport Encryption) (Automated)
+
+- name: "CIS 4.3 | Normalize TLS mode"
+  ansible.builtin.set_fact:
+    cis_4_3_mode_norm: "{{ cis_4_tls_mode | string | trim | lower }}"
+
+- name: "CIS 4.3 | Extract TLS certificate paths from effective configuration"
+  ansible.builtin.set_fact:
+    cis_4_3_cert_key_file: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set net = (cfg | default({}, true)).get('net') or {} -%}
+      {%- set tls = net.get('tls') or net.get('ssl') or {} -%}
+      {{- tls.get('certificateKeyFile', tls.get('PEMKeyFile', 'NOT_FOUND')) | default('NOT_FOUND', true) -}}
+    cis_4_3_ca_file: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set net = (cfg | default({}, true)).get('net') or {} -%}
+      {%- set tls = net.get('tls') or net.get('ssl') or {} -%}
+      {{- tls.get('CAFile', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+
+- name: "CIS 4.3 | Determine assessment"
+  ansible.builtin.set_fact:
+    cis_4_3_assessment: >-
+      {{
+        'PASS'
+        if (cis_4_3_mode_norm in ['requiretls', 'requiressl'])
+        else 'FAIL'
+      }}
+
+- name: "CIS 4.3 | Build audit note"
+  ansible.builtin.set_fact:
+    cis_4_3_note: >-
+      {{
+        'net.tls.mode is requireTLS - all incoming and outgoing connections are encrypted'
+        if (cis_4_3_mode_norm in ['requiretls', 'requiressl'])
+        else (
+          'net.tls.mode is not declared - TLS is not configured (default), traffic is cleartext'
+          if (cis_4_3_mode_norm in ['disable', 'not_found', ''])
+          else (
+            'net.tls.mode is allowTLS - clients may connect without TLS'
+            if cis_4_3_mode_norm == 'allowtls'
+            else (
+              'net.tls.mode is preferTLS - non-TLS connections are still accepted'
+              if cis_4_3_mode_norm == 'prefertls'
+              else 'net.tls.mode is ' + (cis_4_tls_mode | string) + ' - TLS is not required for all connections'
+            )
+          )
+        )
+      }}
+
+- name: "CIS 4.3 | Display audit result"
+  ansible.builtin.debug:
+    msg:
+      control: "4.3"
+      node: "{{ inventory_hostname }}"
+      tls_mode: "{{ cis_4_tls_mode }}"
+      certificate_key_file: "{{ cis_4_3_cert_key_file }}"
+      ca_file: "{{ cis_4_3_ca_file }}"
+      assessment: "{{ cis_4_3_assessment }}"
+      note: "{{ cis_4_3_note }}"
+      recomendation: >-
+        Set net.tls.mode to requireTLS with certificateKeyFile and CAFile
+        in /etc/mongod.conf and restart mongod.
+      remediation_performed: false
