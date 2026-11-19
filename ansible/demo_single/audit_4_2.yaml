@@ -1,0 +1,32 @@
+---
+# Demo 4.2 audit - single control
+# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_4_2.yaml
+- name: Demo CIS 4.2 audit only
+  hosts: mongo_test
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "CIS 4.2 | Collect effective MongoDB configuration"
+      ansible.builtin.command:
+        argv: [mongod, --config, /etc/mongod.conf, --outputConfig]
+      register: demo_cfg
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 4.2 | Show assessment"
+      ansible.builtin.debug:
+        msg:
+          control: "4.2"
+          disabled_protocols: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {%- set tls = ((cfg | default({}, true)).get('net') or {}).get('tls') or ((cfg | default({}, true)).get('net') or {}).get('ssl') or {} -%}
+            {{- tls.get('disabledProtocols', 'NOT_DECLARED') -}}
+          assessment: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {%- set tls = ((cfg | default({}, true)).get('net') or {}).get('tls') or ((cfg | default({}, true)).get('net') or {}).get('ssl') or {} -%}
+            {%- set raw = tls.get('disabledProtocols', []) -%}
+            {%- set csv = ((raw | join(',')) if (raw is not string) else raw) | replace(' ', '') | upper -%}
+            {{- 'PASS' if 'TLS1_0,TLS1_1' in csv else 'FAIL' -}}
+          evidence:
+            - "cat /etc/mongod.conf | grep -A5 'tls:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -i disabledProtocols"

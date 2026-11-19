@@ -1,0 +1,37 @@
+---
+# Demo 5.1 audit - single control (Enterprise-only)
+# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_5_1.yaml
+- name: Demo CIS 5.1 audit only
+  hosts: mongo_test
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "CIS 5.1 | Collect edition"
+      ansible.builtin.command:
+        argv: [mongod, --version]
+      register: demo_ver
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 5.1 | Collect effective MongoDB configuration"
+      ansible.builtin.command:
+        argv: [mongod, --config, /etc/mongod.conf, --outputConfig]
+      register: demo_cfg
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 5.1 | Show assessment"
+      ansible.builtin.debug:
+        msg:
+          control: "5.1"
+          edition: >-
+            {{- 'enterprise' if ('enterprise' in (demo_ver.stdout | default('') | lower)) else 'community' -}}
+          destination: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {{- ((cfg | default({}, true)).get('auditLog') or {}).get('destination', 'NOT_DECLARED') -}}
+          assessment: >-
+            {{- 'NOT_APPLICABLE' if ('enterprise' not in (demo_ver.stdout | default('') | lower)) else 'CHECK_MANUALLY' -}}
+          note: "Community -> NOT_APPLICABLE la dung, khong hardening vi Community se fail khi co auditLog"
+          evidence:
+            - "cat /etc/mongod.conf | grep -A5 'auditLog:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i auditLog"

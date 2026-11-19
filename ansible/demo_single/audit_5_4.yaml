@@ -1,0 +1,29 @@
+---
+# Demo 5.4 audit - single control
+# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_5_4.yaml
+- name: Demo CIS 5.4 audit only
+  hosts: mongo_test
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "CIS 5.4 | Collect effective MongoDB configuration"
+      ansible.builtin.command:
+        argv: [mongod, --config, /etc/mongod.conf, --outputConfig]
+      register: demo_cfg
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 5.4 | Show assessment"
+      ansible.builtin.debug:
+        msg:
+          control: "5.4"
+          log_append: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {{- ((cfg | default({}, true)).get('systemLog') or {}).get('logAppend', 'NOT_DECLARED') -}}
+          assessment: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {%- set v = (((cfg | default({}, true)).get('systemLog') or {}).get('logAppend', '') | string | trim | lower) -%}
+            {{- 'PASS' if v in ['true', '1', 'yes'] else 'FAIL' -}}
+          evidence:
+            - "cat /etc/mongod.conf | grep -A5 'systemLog:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -i logAppend"

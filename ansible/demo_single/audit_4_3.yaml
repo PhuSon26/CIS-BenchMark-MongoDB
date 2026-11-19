@@ -1,0 +1,32 @@
+---
+# Demo 4.3 audit - single control
+# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_4_3.yaml
+- name: Demo CIS 4.3 audit only
+  hosts: mongo_test
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "CIS 4.3 | Collect effective MongoDB configuration"
+      ansible.builtin.command:
+        argv: [mongod, --config, /etc/mongod.conf, --outputConfig]
+      register: demo_cfg
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 4.3 | Show assessment"
+      ansible.builtin.debug:
+        msg:
+          control: "4.3"
+          tls_mode: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {%- set tls = ((cfg | default({}, true)).get('net') or {}).get('tls') or ((cfg | default({}, true)).get('net') or {}).get('ssl') or {} -%}
+            {{- tls.get('mode', 'NOT_DECLARED') -}}
+          assessment: >-
+            {%- set cfg = (demo_cfg.stdout | from_yaml) if (demo_cfg.rc == 0 and (demo_cfg.stdout | default('') | length) > 0) else {} -%}
+            {%- set tls = ((cfg | default({}, true)).get('net') or {}).get('tls') or ((cfg | default({}, true)).get('net') or {}).get('ssl') or {} -%}
+            {%- set m = (tls.get('mode', '') | string | trim | lower) -%}
+            {{- 'PASS' if m in ['requiretls', 'requiressl'] else 'FAIL' -}}
+          note: "Community single-node mac dinh khong co TLS -> FAIL la binh thuong, demo chup FAIL nay"
+          evidence:
+            - "cat /etc/mongod.conf | grep -A10 '^net:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i tls"

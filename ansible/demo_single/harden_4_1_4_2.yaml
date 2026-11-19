@@ -1,0 +1,77 @@
+---
+# Demo 4.1 + 4.2 hardening - single demo, dung de chup anh bao cao
+# Chay: ansible-playbook -i inventory_single.ini demo_single/harden_4_1_4_2.yaml
+- name: Demo CIS 4.1 + 4.2 hardening only
+  hosts: mongo_test
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "CIS 4.1/4.2 | Ensure net section exists"
+      ansible.builtin.lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^net:[ \t]*$'
+        line: 'net:'
+        state: present
+        insertbefore: BOTTOM
+      register: demo_net
+
+    - name: "CIS 4.1/4.2 | Detect existing TLS section name"
+      ansible.builtin.shell: |
+        if grep -Eq '^[[:blank:]]{2}ssl:[[:blank:]]*$' /etc/mongod.conf; then echo "ssl"; else echo "tls"; fi
+      register: demo_tls_name
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 4.1/4.2 | Ensure TLS section exists"
+      ansible.builtin.lineinfile:
+        path: /etc/mongod.conf
+        regexp: "^  {{ (demo_tls_name.stdout | trim) if (demo_tls_name.stdout | trim) in ['tls', 'ssl'] else 'tls' }}:[ \\t]*$"
+        line: "  {{ (demo_tls_name.stdout | trim) if (demo_tls_name.stdout | trim) in ['tls', 'ssl'] else 'tls' }}:"
+        state: present
+        insertafter: '^net:[ \t]*$'
+      register: demo_tls
+
+    - name: "CIS 4.1/4.2 | Disable weak TLS protocols"
+      ansible.builtin.lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^[ \t]*disabledProtocols:[ \t]*'
+        line: '    disabledProtocols: TLS1_0,TLS1_1'
+        state: present
+        insertafter: "^  {{ (demo_tls_name.stdout | trim) if (demo_tls_name.stdout | trim) in ['tls', 'ssl'] else 'tls' }}:[ \\t]*$"
+      register: demo_fix
+
+    - name: "CIS 4.1/4.2 | Validate config"
+      ansible.builtin.command:
+        argv: [mongod, --config, /etc/mongod.conf, --outputConfig]
+      register: demo_valid
+      changed_when: false
+      failed_when: false
+
+    - name: "CIS 4.1/4.2 | Abort if invalid"
+      ansible.builtin.fail:
+        msg: "Invalid /etc/mongod.conf after 4.1/4.2 hardening"
+      when: demo_valid.rc != 0
+
+    - name: "CIS 4.x | Restart MongoDB when changed"
+      ansible.builtin.systemd:
+        name: mongod
+        state: restarted
+      when: demo_fix.changed or demo_tls.changed or demo_net.changed
+
+    - name: "CIS 4.x | Wait for MongoDB port"
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 27017
+        state: started
+        timeout: 90
+      when: demo_fix.changed or demo_tls.changed or demo_net.changed
+
+    - name: "CIS 4.1/4.2 | Show result"
+      ansible.builtin.debug:
+        msg:
+          control: "4.1 + 4.2"
+          remediation_performed: "{{ demo_fix.changed or demo_tls.changed or demo_net.changed }}"
+          evidence:
+            - "cat /etc/mongod.conf | grep -A5 'tls:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -i disabledProtocols"
+            - "systemctl is-active mongod"

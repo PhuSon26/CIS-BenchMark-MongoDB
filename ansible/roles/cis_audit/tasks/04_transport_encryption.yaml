@@ -199,3 +199,176 @@
         Set net.tls.mode to requireTLS with certificateKeyFile and CAFile
         in /etc/mongod.conf and restart mongod.
       remediation_performed: false
+
+# 4.4 Ensure Federal Information Processing Standard (FIPS) is enabled (Automated)
+
+- name: "CIS 4.4 | Extract FIPSMode from effective configuration"
+  ansible.builtin.set_fact:
+    cis_4_4_fips_raw: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set net = (cfg | default({}, true)).get('net') or {} -%}
+      {%- set tls = net.get('tls') or net.get('ssl') or {} -%}
+      {{- tls.get('FIPSMode', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+
+- name: "CIS 4.4 | Normalize FIPSMode value"
+  ansible.builtin.set_fact:
+    cis_4_4_fips_norm: "{{ cis_4_4_fips_raw | string | trim | lower }}"
+
+- name: "CIS 4.4 | Check server log for FIPS activation message"
+  ansible.builtin.shell: |
+    grep -c "FIPS 140-2 mode activated" /var/log/mongodb/mongod.log 2>/dev/null || echo "0"
+  register: cis_4_4_log
+  changed_when: false
+  failed_when: false
+
+- name: "CIS 4.4 | Determine assessment"
+  ansible.builtin.set_fact:
+    cis_4_4_assessment: >-
+      {{
+        'PASS'
+        if (cis_4_4_fips_raw is true)
+           or (cis_4_4_fips_norm in ['true', '1', 'yes'])
+        else 'FAIL'
+      }}
+
+- name: "CIS 4.4 | Build audit note"
+  ansible.builtin.set_fact:
+    cis_4_4_note: >-
+      {{
+        'net.tls.FIPSMode is true - FIPS 140-2 mode is configured'
+        if (cis_4_4_fips_raw is true) or (cis_4_4_fips_norm == 'true')
+        else (
+          'net.tls.FIPSMode is not declared - FIPS mode is not enabled (default)'
+          if cis_4_4_fips_norm == 'not_found'
+          else 'net.tls.FIPSMode is ' + (cis_4_4_fips_raw | string) + ' - FIPS mode is not enabled'
+        )
+      }}
+
+- name: "CIS 4.4 | Display audit result"
+  ansible.builtin.debug:
+    msg:
+      control: "4.4"
+      node: "{{ inventory_hostname }}"
+      tls_mode: "{{ cis_4_tls_mode }}"
+      fips_mode: "{{ cis_4_4_fips_raw }}"
+      fips_log_hits: "{{ cis_4_4_log.stdout_lines[0] | default('0') | trim }}"
+      assessment: "{{ cis_4_4_assessment }}"
+      note: "{{ cis_4_4_note }}"
+      recomendation: >-
+        Set net.tls.FIPSMode to true in /etc/mongod.conf with a FIPS-compliant
+        certificate and restart mongod (Enterprise + FIPS 140-2 certified OpenSSL required).
+      remediation_performed: false
+
+# 4.5 Ensure Encryption of Data at Rest (Manual)
+
+- name: "CIS 4.5 | Collect MongoDB version and edition"
+  ansible.builtin.command:
+    argv:
+      - mongod
+      - --version
+  register: cis_4_5_version
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: "CIS 4.5 | Collect installed MongoDB package names"
+  ansible.builtin.shell: |
+    dpkg-query -W -f='${Package} ${Status}\n' 'mongodb*' 2>/dev/null | grep 'install ok installed' || true
+  register: cis_4_5_packages
+  changed_when: false
+  failed_when: false
+
+- name: "CIS 4.5 | Determine edition"
+  ansible.builtin.set_fact:
+    cis_4_5_edition: >-
+      {{
+        'enterprise'
+        if ('enterprise' in (cis_4_5_version.stdout | default('') | lower))
+           or ('mongodb-enterprise' in (cis_4_5_packages.stdout | default('') | lower))
+        else 'community'
+      }}
+
+- name: "CIS 4.5 | Extract encryption at rest settings from effective configuration"
+  ansible.builtin.set_fact:
+    cis_4_5_enable_raw: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set sec = (cfg | default({}, true)).get('security') or {} -%}
+      {{- sec.get('enableEncryption', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+    cis_4_5_key_file: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set sec = (cfg | default({}, true)).get('security') or {} -%}
+      {{- sec.get('encryptionKeyFile', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+    cis_4_5_kmip_server: >-
+      {%- set cfg = (cis_4_config.stdout | from_yaml)
+            if (cis_4_config.rc == 0 and (cis_4_config.stdout | default('') | length) > 0)
+            else {} -%}
+      {%- set sec = (cfg | default({}, true)).get('security') or {} -%}
+      {%- set kmip = sec.get('kmip') or {} -%}
+      {{- kmip.get('serverName', 'NOT_FOUND') | default('NOT_FOUND', true) -}}
+
+- name: "CIS 4.5 | Check encryption key file exists"
+  ansible.builtin.stat:
+    path: "{{ cis_4_5_key_file }}"
+  register: cis_4_5_key_stat
+  changed_when: false
+  failed_when: false
+  when: cis_4_5_key_file not in ['NOT_FOUND', '']
+
+- name: "CIS 4.5 | Determine assessment"
+  ansible.builtin.set_fact:
+    cis_4_5_assessment: >-
+      {{
+        'NOT_APPLICABLE'
+        if cis_4_5_edition != 'enterprise'
+        else (
+          'PASS'
+          if (
+            ((cis_4_5_enable_raw is true) or ((cis_4_5_enable_raw | string | trim | lower) in ['true', '1', 'yes']))
+            and (
+              ((cis_4_5_key_file | string) not in ['NOT_FOUND', ''])
+              or ((cis_4_5_kmip_server | string) not in ['NOT_FOUND', ''])
+            )
+          )
+          else 'FAIL'
+        )
+      }}
+
+- name: "CIS 4.5 | Build audit note"
+  ansible.builtin.set_fact:
+    cis_4_5_note: >-
+      {{
+        'Encryption at rest is Enterprise-only - not applicable to Community edition'
+        if cis_4_5_edition != 'enterprise'
+        else (
+          'security.enableEncryption is set with encryptionKeyFile/KMIP - data at rest is encrypted'
+          if cis_4_5_assessment == 'PASS'
+          else (
+            'security.enableEncryption is not declared - data at rest is not encrypted (default)'
+            if (cis_4_5_enable_raw | string | trim | lower) == 'not_found'
+            else 'security.enableEncryption is enabled but no encryptionKeyFile/KMIP key source is configured'
+          )
+        )
+      }}
+
+- name: "CIS 4.5 | Display audit result"
+  ansible.builtin.debug:
+    msg:
+      control: "4.5"
+      node: "{{ inventory_hostname }}"
+      edition: "{{ cis_4_5_edition }}"
+      enable_encryption: "{{ cis_4_5_enable_raw }}"
+      encryption_key_file: "{{ cis_4_5_key_file }}"
+      kmip_server: "{{ cis_4_5_kmip_server }}"
+      key_file_exists: "{{ cis_4_5_key_stat.stat.exists | default('NOT_CHECKED') }}"
+      assessment: "{{ cis_4_5_assessment }}"
+      note: "{{ cis_4_5_note }}"
+      recomendation: >-
+        Enable security.enableEncryption with encryptionKeyFile (local keyfile)
+        or KMIP in /etc/mongod.conf and restart mongod (Enterprise only).
+      remediation_performed: false
