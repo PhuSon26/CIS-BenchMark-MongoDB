@@ -1,6 +1,6 @@
 ---
-# Demo 4.1 + 4.2 hardening - single demo, dung de chup anh bao cao
-# Chay: ansible-playbook -i inventory_single.ini demo_single/harden_4_1_4_2.yaml
+# CIS 4.1 + 4.2 hardening - single-node (TLS preferTLS + self-signed cert + disabledProtocols)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/harden_4_1_4_2.yaml
 - name: Demo CIS 4.1 + 4.2 hardening only
   hosts: mongo_test
   become: true
@@ -36,7 +36,7 @@
         set -e
         if [ ! -f /etc/ssl/mongodb.pem ] || [ ! -f /etc/ssl/mongodb-ca.crt ]; then
           rm -rf /tmp/mongodb-demo-ca.key /tmp/mongodb-demo-ca.crt /tmp/mongodb-demo.key /tmp/mongodb-demo.csr /tmp/mongodb-demo.crt
-          # 1. Self-signed CA (chain of trust, MongoDB 8.0 SERVER-72839 bat buoc co CAFile)
+          # 1. Self-signed CA (chain of trust required by MongoDB 8.0 SERVER-72839)
           openssl req -x509 -nodes -days 825 -newkey rsa:2048 \
             -keyout /tmp/mongodb-demo-ca.key -out /tmp/mongodb-demo-ca.crt \
             -subj "/CN=CIS-Demo-CA/O=CIS-Demo/C=VN"
@@ -135,9 +135,9 @@
       ansible.builtin.debug:
         msg:
           control: "4.1 + 4.2"
-          tls_mode: "preferTLS (Community demo, khong cat ket noi cu)"
+          tls_mode: "preferTLS (preserves existing non-TLS clients on Community single-node)"
           remediation_performed: "{{ demo_fix.changed or demo_tls.changed or demo_net.changed or (demo_mode.changed | default(false)) or (demo_certconf.changed | default(false)) or (demo_cafile.changed | default(false)) }}"
           evidence:
             - "sudo cat /etc/mongod.conf | grep -A8 'tls:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i -E 'disabledProtocols|mode:|certificateKeyFile|CAFile'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -i -E 'disabledProtocols|mode:|certificateKeyFile|CAFile'"
             - "systemctl is-active mongod"

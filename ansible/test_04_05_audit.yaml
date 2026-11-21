@@ -1,7 +1,6 @@
 ---
-# Test playbook: chi chay audit CIS 04 (4.1-4.5) + 05 (5.1/5.3/5.4), khong dong den 01/02.
-# Dung cho Ubuntu 24.04 single-node.
-# Chay: ansible-playbook -i inventory_single.ini test_04_05_audit.yaml
+# Audit CIS 04 (4.1-4.5) + 05 (5.1/5.3/5.4), read-only. Single-node Ubuntu 24.04.
+# Usage: ansible-playbook -i inventory_single.ini test_04_05_audit.yaml
 - name: Test CIS 04 + 05 audit only (read-only)
   hosts: mongo_test
   become: true

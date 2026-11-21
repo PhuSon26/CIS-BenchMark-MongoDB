@@ -1,6 +1,6 @@
 ---
-# 00 - Setup single-node Ubuntu 24.04 moi tinh cho demo CIS 4 & 5
-# Chay: ansible-playbook -i inventory_single.ini demo_single/00_setup_single.yaml
+# Setup single-node Ubuntu 24.04 for CIS 4 & 5 demo (MongoDB 8.0)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/00_setup_single.yaml
 - name: Setup single-node MongoDB 8.0 for CIS 4+5 demo
   hosts: mongo_test
   become: true

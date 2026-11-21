@@ -1,6 +1,6 @@
 ---
-# Demo 5.4 audit - single control
-# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_5_4.yaml
+# CIS 5.4 audit - single control (read-only, single-node)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/audit_5_4.yaml
 - name: Demo CIS 5.4 audit only
   hosts: mongo_test
   become: true
@@ -25,5 +25,5 @@
             {%- set v = (((cfg | default({}, true)).get('systemLog') or {}).get('logAppend', '') | string | trim | lower) -%}
             {{- 'PASS' if v in ['true', '1', 'yes'] else 'FAIL' -}}
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'systemLog:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i logAppend"
+            - "sudo cat /etc/mongod.conf | grep -A5 'systemLog:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -i logAppend"

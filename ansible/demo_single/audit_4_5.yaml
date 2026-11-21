@@ -1,6 +1,6 @@
 ---
-# Demo 4.5 audit - single control (Manual, Enterprise-only)
-# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_4_5.yaml
+# CIS 4.5 audit - single control (Manual, Enterprise-only, read-only)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/audit_4_5.yaml
 - name: Demo CIS 4.5 audit only
   hosts: mongo_test
   become: true
@@ -34,7 +34,7 @@
             {{- ((cfg | default({}, true)).get('security') or {}).get('encryptionKeyFile', 'NOT_DECLARED') -}}
           assessment: >-
             {{- 'NOT_APPLICABLE' if ('enterprise' not in (demo_ver.stdout | default('') | lower)) else 'CHECK_MANUALLY' -}}
-          note: "Community -> NOT_APPLICABLE la dung, chup anh nay lam bang chung. Enterprise moi can keyfile/KMIP"
+          note: "CIS 4.5 (encryption at rest) is Enterprise-only and requires enableEncryption with encryptionKeyFile/KMIP. Community correctly reports NOT_APPLICABLE."
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 '^security:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i 'security:'"
+            - "sudo cat /etc/mongod.conf | grep -A5 '^security:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i 'security:'"

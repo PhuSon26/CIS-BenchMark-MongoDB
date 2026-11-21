@@ -1,6 +1,6 @@
 ---
-# Demo 5.4 hardening - single control
-# Chay: ansible-playbook -i inventory_single.ini demo_single/harden_5_4.yaml
+# CIS 5.4 hardening - single-node (systemLog.logAppend: true)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/harden_5_4.yaml
 - name: Demo CIS 5.4 hardening only
   hosts: mongo_test
   become: true
@@ -56,5 +56,5 @@
           control: "5.4"
           remediation_performed: "{{ demo_fix.changed or demo_sec.changed }}"
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'systemLog:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i logAppend"
+            - "sudo cat /etc/mongod.conf | grep -A5 'systemLog:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -i logAppend"

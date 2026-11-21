@@ -1,6 +1,6 @@
 ---
-# Demo 5.3 audit - single control
-# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_5_3.yaml
+# CIS 5.3 audit - single control (read-only, single-node)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/audit_5_3.yaml
 - name: Demo CIS 5.3 audit only
   hosts: mongo_test
   become: true
@@ -25,5 +25,5 @@
             {%- set q = (((cfg | default({}, true)).get('systemLog') or {}).get('quiet', '') | string | trim | lower) -%}
             {{- 'PASS' if q in ['false', 'not_declared', 'not_found', '0', 'no', ''] else 'FAIL' -}}
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'systemLog:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i quiet"
+            - "sudo cat /etc/mongod.conf | grep -A5 'systemLog:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -i quiet"

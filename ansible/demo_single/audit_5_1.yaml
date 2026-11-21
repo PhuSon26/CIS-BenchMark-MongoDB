@@ -1,6 +1,6 @@
 ---
-# Demo 5.1 audit - single control (Enterprise-only)
-# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_5_1.yaml
+# CIS 5.1 audit - single control (Enterprise-only, read-only)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/audit_5_1.yaml
 - name: Demo CIS 5.1 audit only
   hosts: mongo_test
   become: true
@@ -31,7 +31,7 @@
             {{- ((cfg | default({}, true)).get('auditLog') or {}).get('destination', 'NOT_DECLARED') -}}
           assessment: >-
             {{- 'NOT_APPLICABLE' if ('enterprise' not in (demo_ver.stdout | default('') | lower)) else 'CHECK_MANUALLY' -}}
-          note: "Community -> NOT_APPLICABLE la dung, khong hardening vi Community se fail khi co auditLog"
+          note: "CIS 5.1 auditLog is Enterprise-only. Community correctly reports NOT_APPLICABLE; configuring auditLog on Community would prevent mongod from starting."
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'auditLog:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i auditLog"
+            - "sudo cat /etc/mongod.conf | grep -A5 'auditLog:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -A5 -i auditLog"

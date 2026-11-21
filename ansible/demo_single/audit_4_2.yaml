@@ -1,6 +1,6 @@
 ---
-# Demo 4.2 audit - single control
-# Chay: ansible-playbook -i inventory_single.ini demo_single/audit_4_2.yaml
+# CIS 4.2 audit - single control (read-only, single-node)
+# Usage: ansible-playbook -i inventory_single.ini demo_single/audit_4_2.yaml
 - name: Demo CIS 4.2 audit only
   hosts: mongo_test
   become: true
@@ -28,5 +28,5 @@
             {%- set csv = ((raw | join(',')) if (raw is not string) else raw) | replace(' ', '') | upper -%}
             {{- 'PASS' if 'TLS1_0,TLS1_1' in csv else 'FAIL' -}}
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'tls:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i disabledProtocols"
+            - "sudo cat /etc/mongod.conf | grep -A5 'tls:'"
+            - "sudo mongod --config /etc/mongod.conf --outputConfig | grep -i disabledProtocols"
