@@ -35,17 +35,27 @@
     insertafter: '^net:[ \t]*$'
   register: cis_4_tls_section
 
-- name: "CIS 4.1 / 4.2 | Ensure TLS certificate exists (self-signed for Community demo)"
+- name: "CIS 4.1 / 4.2 | Ensure TLS certificate exists (self-signed CA + server cert for MongoDB 8.0)"
   ansible.builtin.shell: |
     set -e
-    if [ ! -f /etc/ssl/mongodb.pem ]; then
-      openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-        -keyout /tmp/mongodb-cis.key -out /tmp/mongodb-cis.crt \
+    if [ ! -f /etc/ssl/mongodb.pem ] || [ ! -f /etc/ssl/mongodb-ca.crt ]; then
+      rm -rf /tmp/mongodb-cis.key /tmp/mongodb-cis.csr /tmp/mongodb-cis.crt /tmp/mongodb-cis.ext /tmp/mongodb-cis-ca.key /tmp/mongodb-cis-ca.crt /tmp/mongodb-cis-ca.srl
+      openssl req -x509 -nodes -days 825 -newkey rsa:2048 \
+        -keyout /tmp/mongodb-cis-ca.key -out /tmp/mongodb-cis-ca.crt \
+        -subj "/CN=CIS-Demo-CA/O=CIS-Demo/C=VN"
+      openssl req -nodes -newkey rsa:2048 \
+        -keyout /tmp/mongodb-cis.key -out /tmp/mongodb-cis.csr \
         -subj "/CN=localhost/O=CIS-Demo/C=VN"
+      printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > /tmp/mongodb-cis.ext
+      openssl x509 -req -days 825 \
+        -in /tmp/mongodb-cis.csr -CA /tmp/mongodb-cis-ca.crt -CAkey /tmp/mongodb-cis-ca.key -CAcreateserial \
+        -out /tmp/mongodb-cis.crt -extfile /tmp/mongodb-cis.ext
       cat /tmp/mongodb-cis.key /tmp/mongodb-cis.crt > /etc/ssl/mongodb.pem
+      cp /tmp/mongodb-cis-ca.crt /etc/ssl/mongodb-ca.crt
       chmod 600 /etc/ssl/mongodb.pem
-      chown mongodb:mongodb /etc/ssl/mongodb.pem 2>/dev/null || chown mongod:mongod /etc/ssl/mongodb.pem 2>/dev/null || true
-      rm -f /tmp/mongodb-cis.key /tmp/mongodb-cis.crt
+      chmod 644 /etc/ssl/mongodb-ca.crt
+      chown mongodb:mongodb /etc/ssl/mongodb.pem /etc/ssl/mongodb-ca.crt 2>/dev/null || chown mongod:mongod /etc/ssl/mongodb.pem /etc/ssl/mongodb-ca.crt 2>/dev/null || true
+      rm -f /tmp/mongodb-cis.key /tmp/mongodb-cis.csr /tmp/mongodb-cis.crt /tmp/mongodb-cis.ext /tmp/mongodb-cis-ca.key /tmp/mongodb-cis-ca.crt /tmp/mongodb-cis-ca.srl
       echo "CERT_CREATED"
     else
       echo "CERT_EXISTS"
@@ -81,6 +91,15 @@
     state: present
     insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
   register: cis_4_certconf
+
+- name: "CIS 4.1 / 4.2 | Ensure CAFile is set (MongoDB 8.0 requires chain of trust)"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ \t]*CAFile:[ \t]*'
+    line: '    CAFile: /etc/ssl/mongodb-ca.crt'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_cafile
 
 - name: "CIS 4.1 / 4.2 | Disable weak TLS protocols"
   ansible.builtin.lineinfile:
@@ -461,6 +480,7 @@
     or (cis_4_mode_fix.changed | default(false))
     or (cis_4_mode_add.changed | default(false))
     or (cis_4_certconf.changed | default(false))
+    or (cis_4_cafile.changed | default(false))
     or (cis_4_3_mode.changed | default(false))
     or (cis_4_3_cert.changed | default(false))
     or (cis_4_3_ca.changed | default(false))
@@ -483,6 +503,7 @@
     or (cis_4_mode_fix.changed | default(false))
     or (cis_4_mode_add.changed | default(false))
     or (cis_4_certconf.changed | default(false))
+    or (cis_4_cafile.changed | default(false))
     or (cis_4_3_mode.changed | default(false))
     or (cis_4_3_cert.changed | default(false))
     or (cis_4_3_ca.changed | default(false))
@@ -526,6 +547,7 @@
            or (cis_4_mode_fix.changed | default(false))
            or (cis_4_mode_add.changed | default(false))
            or (cis_4_certconf.changed | default(false))
+           or (cis_4_cafile.changed | default(false))
            or (cis_4_3_mode.changed | default(false))
            or (cis_4_3_cert.changed | default(false))
            or (cis_4_3_ca.changed | default(false))
