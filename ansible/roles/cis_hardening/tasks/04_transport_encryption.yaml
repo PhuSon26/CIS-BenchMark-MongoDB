@@ -468,6 +468,27 @@
     - cis_4_validation.rc == 0
     - cis_4_5_enforce | default(false) | bool
 
+- name: "CIS 4.x | Remove stale mongod socket (fixes status 14 after crash)"
+  ansible.builtin.file:
+    path: /tmp/mongodb-27017.sock
+    state: absent
+  when: >-
+    cis_4_remediation.changed
+    or cis_4_tls_section.changed
+    or cis_4_net_section.changed
+    or (cis_4_cert.changed | default(false))
+    or (cis_4_mode_fix.changed | default(false))
+    or (cis_4_mode_add.changed | default(false))
+    or (cis_4_certconf.changed | default(false))
+    or (cis_4_cafile.changed | default(false))
+    or (cis_4_3_mode.changed | default(false))
+    or (cis_4_3_cert.changed | default(false))
+    or (cis_4_3_ca.changed | default(false))
+    or (cis_4_4_fips.changed | default(false))
+    or (cis_4_5_enable.changed | default(false))
+    or (cis_4_5_key.changed | default(false))
+    or (cis_4_5_security_section.changed | default(false))
+
 - name: "CIS 4.x | Restart MongoDB when configuration changes"
   ansible.builtin.systemd:
     name: mongod

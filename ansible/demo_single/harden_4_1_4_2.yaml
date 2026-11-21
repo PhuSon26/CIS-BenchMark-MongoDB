@@ -111,6 +111,12 @@
         msg: "Invalid /etc/mongod.conf after 4.1/4.2 hardening"
       when: demo_valid.rc != 0
 
+    - name: "CIS 4.x | Remove stale mongod socket (fixes status 14 after crash)"
+      ansible.builtin.file:
+        path: /tmp/mongodb-27017.sock
+        state: absent
+      when: demo_fix.changed or demo_tls.changed or demo_net.changed or (demo_mode.changed | default(false)) or (demo_certconf.changed | default(false)) or (demo_cert.changed | default(false)) or (demo_cafile.changed | default(false))
+
     - name: "CIS 4.x | Restart MongoDB when changed"
       ansible.builtin.systemd:
         name: mongod
