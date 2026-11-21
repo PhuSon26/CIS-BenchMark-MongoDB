@@ -35,6 +35,53 @@
     insertafter: '^net:[ \t]*$'
   register: cis_4_tls_section
 
+- name: "CIS 4.1 / 4.2 | Ensure TLS certificate exists (self-signed for Community demo)"
+  ansible.builtin.shell: |
+    set -e
+    if [ ! -f /etc/ssl/mongodb.pem ]; then
+      openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+        -keyout /tmp/mongodb-cis.key -out /tmp/mongodb-cis.crt \
+        -subj "/CN=localhost/O=CIS-Demo/C=VN"
+      cat /tmp/mongodb-cis.key /tmp/mongodb-cis.crt > /etc/ssl/mongodb.pem
+      chmod 600 /etc/ssl/mongodb.pem
+      chown mongodb:mongodb /etc/ssl/mongodb.pem 2>/dev/null || chown mongod:mongod /etc/ssl/mongodb.pem 2>/dev/null || true
+      rm -f /tmp/mongodb-cis.key /tmp/mongodb-cis.crt
+      echo "CERT_CREATED"
+    else
+      echo "CERT_EXISTS"
+    fi
+  register: cis_4_cert
+  changed_when: "'CERT_CREATED' in cis_4_cert.stdout"
+  failed_when: false
+
+- name: "CIS 4.1 / 4.2 | Ensure TLS mode is enabled (preferTLS keeps old clients working)"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ ]{4}mode:[ \t]*disable[ \t]*$'
+    line: '    mode: preferTLS'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_mode_fix
+
+- name: "CIS 4.1 / 4.2 | Ensure TLS mode line exists when missing"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ ]{4}mode:[ \t]*'
+    line: '    mode: preferTLS'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_mode_add
+  when: cis_4_mode_fix is not changed
+
+- name: "CIS 4.1 / 4.2 | Ensure certificateKeyFile is set (required when TLS params exist)"
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^[ \t]*certificateKeyFile:[ \t]*'
+    line: '    certificateKeyFile: /etc/ssl/mongodb.pem'
+    state: present
+    insertafter: '^[ \t]{2}{{ cis_4_tls_key }}:[ \t]*$'
+  register: cis_4_certconf
+
 - name: "CIS 4.1 / 4.2 | Disable weak TLS protocols"
   ansible.builtin.lineinfile:
     path: /etc/mongod.conf
@@ -410,6 +457,10 @@
     cis_4_remediation.changed
     or cis_4_tls_section.changed
     or cis_4_net_section.changed
+    or (cis_4_cert.changed | default(false))
+    or (cis_4_mode_fix.changed | default(false))
+    or (cis_4_mode_add.changed | default(false))
+    or (cis_4_certconf.changed | default(false))
     or (cis_4_3_mode.changed | default(false))
     or (cis_4_3_cert.changed | default(false))
     or (cis_4_3_ca.changed | default(false))
@@ -428,6 +479,10 @@
     cis_4_remediation.changed
     or cis_4_tls_section.changed
     or cis_4_net_section.changed
+    or (cis_4_cert.changed | default(false))
+    or (cis_4_mode_fix.changed | default(false))
+    or (cis_4_mode_add.changed | default(false))
+    or (cis_4_certconf.changed | default(false))
     or (cis_4_3_mode.changed | default(false))
     or (cis_4_3_cert.changed | default(false))
     or (cis_4_3_ca.changed | default(false))
@@ -467,6 +522,10 @@
         {{ cis_4_remediation.changed
            or cis_4_tls_section.changed
            or cis_4_net_section.changed
+           or (cis_4_cert.changed | default(false))
+           or (cis_4_mode_fix.changed | default(false))
+           or (cis_4_mode_add.changed | default(false))
+           or (cis_4_certconf.changed | default(false))
            or (cis_4_3_mode.changed | default(false))
            or (cis_4_3_cert.changed | default(false))
            or (cis_4_3_ca.changed | default(false))
@@ -475,8 +534,9 @@
            or (cis_4_5_key.changed | default(false))
            or (cis_4_5_security_section.changed | default(false)) }}
       note: >-
-        4.1/4.2 remediate disabledProtocols unconditionally. 4.3 requireTLS,
-        4.4 FIPSMode and 4.5 enableEncryption enforcement are opt-in (set
-        cis_4_3_enforce / cis_4_4_enforce / cis_4_5_enforce to true with
-        existing certificates / FIPS 140-2 build / keyfile-KMIP) and do not
-        change the running config by default.
+        4.1/4.2 disable weak protocols and ensure TLS is enabled with
+        preferTLS + self-signed certificateKeyFile so Community mongod can
+        start. 4.3 requireTLS, 4.4 FIPSMode and 4.5 enableEncryption
+        enforcement are opt-in (set cis_4_3_enforce / cis_4_4_enforce /
+        cis_4_5_enforce to true with existing certificates / FIPS 140-2
+        build / keyfile-KMIP) and do not change the running config by default.

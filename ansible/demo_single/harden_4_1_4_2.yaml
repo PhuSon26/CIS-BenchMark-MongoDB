@@ -31,6 +31,43 @@
         insertafter: '^net:[ \t]*$'
       register: demo_tls
 
+    - name: "CIS 4.1/4.2 | Ensure TLS certificate exists (self-signed for demo)"
+      ansible.builtin.shell: |
+        set -e
+        if [ ! -f /etc/ssl/mongodb.pem ]; then
+          openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+            -keyout /tmp/mongodb-demo.key -out /tmp/mongodb-demo.crt \
+            -subj "/CN=localhost/O=CIS-Demo/C=VN"
+          cat /tmp/mongodb-demo.key /tmp/mongodb-demo.crt > /etc/ssl/mongodb.pem
+          chmod 600 /etc/ssl/mongodb.pem
+          chown mongodb:mongodb /etc/ssl/mongodb.pem 2>/dev/null || chown mongod:mongod /etc/ssl/mongodb.pem 2>/dev/null || true
+          rm -f /tmp/mongodb-demo.key /tmp/mongodb-demo.crt
+          echo "CERT_CREATED"
+        else
+          echo "CERT_EXISTS"
+        fi
+      register: demo_cert
+      changed_when: "'CERT_CREATED' in demo_cert.stdout"
+      failed_when: false
+
+    - name: "CIS 4.1/4.2 | Ensure TLS mode is preferTLS (required when TLS params exist)"
+      ansible.builtin.lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^[ ]{4}mode:[ \t]*'
+        line: '    mode: preferTLS'
+        state: present
+        insertafter: "^  {{ (demo_tls_name.stdout | trim) if (demo_tls_name.stdout | trim) in ['tls', 'ssl'] else 'tls' }}:[ \\t]*$"
+      register: demo_mode
+
+    - name: "CIS 4.1/4.2 | Ensure certificateKeyFile is set"
+      ansible.builtin.lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^[ \t]*certificateKeyFile:[ \t]*'
+        line: '    certificateKeyFile: /etc/ssl/mongodb.pem'
+        state: present
+        insertafter: "^  {{ (demo_tls_name.stdout | trim) if (demo_tls_name.stdout | trim) in ['tls', 'ssl'] else 'tls' }}:[ \\t]*$"
+      register: demo_certconf
+
     - name: "CIS 4.1/4.2 | Disable weak TLS protocols"
       ansible.builtin.lineinfile:
         path: /etc/mongod.conf
@@ -56,7 +93,7 @@
       ansible.builtin.systemd:
         name: mongod
         state: restarted
-      when: demo_fix.changed or demo_tls.changed or demo_net.changed
+      when: demo_fix.changed or demo_tls.changed or demo_net.changed or (demo_mode.changed | default(false)) or (demo_certconf.changed | default(false)) or (demo_cert.changed | default(false))
 
     - name: "CIS 4.x | Wait for MongoDB port"
       ansible.builtin.wait_for:
@@ -64,14 +101,15 @@
         port: 27017
         state: started
         timeout: 90
-      when: demo_fix.changed or demo_tls.changed or demo_net.changed
+      when: demo_fix.changed or demo_tls.changed or demo_net.changed or (demo_mode.changed | default(false)) or (demo_certconf.changed | default(false)) or (demo_cert.changed | default(false))
 
     - name: "CIS 4.1/4.2 | Show result"
       ansible.builtin.debug:
         msg:
           control: "4.1 + 4.2"
-          remediation_performed: "{{ demo_fix.changed or demo_tls.changed or demo_net.changed }}"
+          tls_mode: "preferTLS (Community demo, khong cat ket noi cu)"
+          remediation_performed: "{{ demo_fix.changed or demo_tls.changed or demo_net.changed or (demo_mode.changed | default(false)) or (demo_certconf.changed | default(false)) }}"
           evidence:
-            - "cat /etc/mongod.conf | grep -A5 'tls:'"
-            - "mongod --config /etc/mongod.conf --outputConfig | grep -i disabledProtocols"
+            - "cat /etc/mongod.conf | grep -A8 'tls:'"
+            - "mongod --config /etc/mongod.conf --outputConfig | grep -i -E 'disabledProtocols|mode:|certificateKeyFile'"
             - "systemctl is-active mongod"
