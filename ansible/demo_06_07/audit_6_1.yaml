@@ -1,0 +1,44 @@
+---
+- name: CIS 6.1 | Audit MongoDB port
+  hosts: mongodb_nodes
+  become: true
+  gather_facts: false
+  tasks:
+    - name: CIS 6.1 | Read MongoDB configuration
+      ansible.builtin.slurp:
+        src: /etc/mongod.conf
+      register: mongodb_config_file
+      no_log: true
+    - name: CIS 6.1 | Parse MongoDB YAML configuration
+      ansible.builtin.set_fact:
+        mongodb_config: '{{ mongodb_config_file.content | b64decode | from_yaml }}'
+      no_log: true
+    - name: CIS 6.1 | Validate configuration structure
+      ansible.builtin.assert:
+        that:
+          - mongodb_config is mapping
+          - (mongodb_config.get('net') or {}) is mapping
+        fail_msg: MongoDB configuration has an unexpected structure.
+        success_msg: Prerequisites verified.
+    - name: CIS 6.1 | Get configured port
+      ansible.builtin.set_fact:
+        mongodb_configured_port: '{{ (mongodb_config.get(''net'') or {}).get(''port'', 27017) }}'
+    - name: CIS 6.1 | Display audit evidence
+      ansible.builtin.debug:
+        msg:
+          control: '6.1'
+          description: Ensure MongoDB uses a non-default port
+          node: '{{ inventory_hostname }}'
+          assessment: |-
+            {{
+              'PASS'
+              if (
+                mongodb_configured_port | int > 0
+                and mongodb_configured_port | int < 65536
+                and mongodb_configured_port | int != 27017
+              )
+              else 'FAIL'
+            }}
+          audit_result:
+            configured_port: '{{ mongodb_configured_port }}'
+            source: /etc/mongod.conf

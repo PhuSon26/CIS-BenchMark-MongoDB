@@ -1,0 +1,181 @@
+---
+- name: CIS 7.1 | Enable keyfile authentication transition
+  hosts: mongodb_nodes
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    cis71_uri: mongodb://10.0.2.16:27018,10.0.2.241:27018,10.0.2.138:27018/?replicaSet=rs0&serverSelectionTimeoutMS=10000
+    cis71_health_script: |
+      const s = rs.status();
+      if (s.set !== "rs0" ||
+          s.members.length !== 3 ||
+          s.members.filter(m => m.stateStr === "PRIMARY").length !== 1 ||
+          !s.members.every(m =>
+            m.health === 1 &&
+            ["PRIMARY", "SECONDARY"].includes(m.stateStr))) {
+        throw new Error("Replica set is not healthy");
+      }
+      print(JSON.stringify(s.members.map(m => ({
+        name: m.name, state: m.stateStr, health: m.health
+      }))));
+    cis71_probe_script: |
+      const r = db.adminCommand({getCmdLineOpts: 1});
+      if (r.ok !== 1) throw new Error("Cannot read runtime options");
+      const s = r.parsed.security || {};
+      print(
+        s.keyFile === "/etc/mongodb/keyfile" &&
+        s.transitionToAuth === true &&
+        s.javascriptEnabled === false
+          ? "READY" : "RESTART_REQUIRED"
+      );
+  tasks:
+    - name: CIS 7.1 | Verify replica set before changes
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - '{{ cis71_uri }}'
+          - --quiet
+          - --eval
+          - '{{ cis71_health_script }}'
+      changed_when: false
+    - name: CIS 7.1 | Inspect keyfile
+      ansible.builtin.stat:
+        path: /etc/mongodb/keyfile
+        follow: false
+        get_checksum: false
+        get_mime: false
+      register: cis71_key
+    - name: CIS 7.1 | Verify keyfile prerequisites
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - cis71_key.stat.isreg | default(false)
+          - not (cis71_key.stat.islnk | default(false))
+          - cis71_key.stat.pw_name | default('') == 'mongodb'
+          - cis71_key.stat.gr_name | default('') == 'mongodb'
+          - cis71_key.stat.mode | default('') == '0400'
+        success_msg: Prerequisites verified.
+        fail_msg: Verify the keyfile exists, is owned by mongodb:mongodb, has mode 0400, and this is not check mode.
+    - name: CIS 7.1 | Read MongoDB configuration
+      ansible.builtin.slurp:
+        src: /etc/mongod.conf
+      register: cis71_config_file
+      no_log: true
+    - name: CIS 7.1 | Merge keyfile transition settings
+      ansible.builtin.copy:
+        content: |-
+          {{ (cis71_config_file.content | b64decode | from_yaml)
+             | combine({'security': {
+                 'keyFile': '/etc/mongodb/keyfile',
+                 'transitionToAuth': true,
+                 'javascriptEnabled': false
+               }}, recursive=true)
+             | to_nice_yaml(indent=2, sort_keys=false) }}
+        dest: /etc/mongod.conf
+        owner: root
+        group: mongodb
+        mode: '0640'
+        backup: true
+        validate: /usr/bin/mongod --config %s --outputConfig
+      no_log: true
+      diff: false
+    - name: CIS 7.1 | Check whether running process needs restarting
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - --quiet
+          - --host
+          - 127.0.0.1
+          - --port
+          - '27018'
+          - --eval
+          - '{{ cis71_probe_script }}'
+      register: cis71_runtime
+      changed_when: false
+    - name: CIS 7.1 | Step down this node if it is PRIMARY
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - --quiet
+          - --host
+          - 127.0.0.1
+          - --port
+          - '27018'
+          - --eval
+          - |
+            if (db.hello().isWritablePrimary) {
+              const r = rs.stepDown(300, 60);
+              if (r.ok !== 1) throw new Error("Step-down failed");
+              print("STEPPED_DOWN");
+            } else {
+              print("SECONDARY");
+            }
+      register: cis71_stepdown
+      changed_when: '''STEPPED_DOWN'' in cis71_stepdown.stdout'
+      when: cis71_runtime.stdout | trim != 'READY'
+    - name: CIS 7.1 | Wait for a healthy replica set before restart
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - '{{ cis71_uri }}'
+          - --quiet
+          - --eval
+          - '{{ cis71_health_script }}'
+      register: cis71_before_restart
+      changed_when: false
+      until: cis71_before_restart.rc == 0
+      retries: 30
+      delay: 2
+    - name: CIS 7.1 | Restart this MongoDB node when required
+      ansible.builtin.systemd:
+        name: mongod
+        state: restarted
+      when: cis71_runtime.stdout | trim != 'READY'
+    - name: CIS 7.1 | Wait for MongoDB port
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: 27018
+        timeout: 60
+    - name: CIS 7.1 | Verify running transition settings
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - --quiet
+          - --host
+          - 127.0.0.1
+          - --port
+          - '27018'
+          - --eval
+          - '{{ cis71_probe_script }}'
+      register: cis71_verify
+      changed_when: false
+      until:
+        - cis71_verify.rc == 0
+        - cis71_verify.stdout | trim == 'READY'
+      retries: 15
+      delay: 2
+    - name: CIS 7.1 | Wait for healthy replication before next node
+      ansible.builtin.command:
+        argv:
+          - mongosh
+          - '{{ cis71_uri }}'
+          - --quiet
+          - --eval
+          - '{{ cis71_health_script }}'
+      register: cis71_after_restart
+      changed_when: false
+      until: cis71_after_restart.rc == 0
+      retries: 30
+      delay: 2
+    - name: CIS 7.1 | Display operation result
+      ansible.builtin.debug:
+        msg:
+          control: '7.1'
+          description: Enable keyfile authentication transition
+          node: '{{ inventory_hostname }}'
+          assessment: REVIEW_REQUIRED
+          audit_result:
+            transitionToAuth: true
+            members: '{{ cis71_after_restart.stdout | from_json }}'

@@ -1,0 +1,149 @@
+---
+- name: CIS 6.3 | Disable server-side JavaScript
+  hosts: mongodb_nodes
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars_prompt:
+    - name: cis63_password
+      prompt: MongoDB password for cis_lab_admin (leave blank only before authentication is enabled)
+      private: true
+      default: ''
+  vars:
+    cis63_client_script: |
+      import json, sys
+      from pymongo import MongoClient
+
+      credentials = json.load(sys.stdin)
+      options = {}
+      if credentials["password"]:
+          options.update(username="cis_lab_admin",
+                         password=credentials["password"],
+                         authSource="admin")
+      client = MongoClient("127.0.0.1", 27018,
+                           directConnection=True,
+                           serverSelectionTimeoutMS=10000,
+                           **options)
+    cis63_health_script: |
+      {{ cis63_client_script }}
+      status = client.admin.command("replSetGetStatus")
+      members = status.get("members", [])
+      if (status.get("set") != "rs0" or len(members) != 3 or
+          sum(m.get("stateStr") == "PRIMARY" for m in members) != 1 or
+          not all(m.get("health") == 1 and
+                  m.get("stateStr") in ("PRIMARY", "SECONDARY")
+                  for m in members)):
+          raise RuntimeError("Replica set rs0 must have three healthy members")
+      print(json.dumps([{"name": m["name"], "state": m["stateStr"],
+                         "health": m["health"]} for m in members]))
+      client.close()
+    cis63_runtime_script: |
+      {{ cis63_client_script }}
+      opts = client.admin.command("getCmdLineOpts")["parsed"]
+      enabled = opts.get("security", {}).get("javascriptEnabled", True)
+      print(json.dumps(enabled))
+      client.close()
+  tasks:
+    - name: CIS 6.3 | Require a normal run for rolling remediation
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+        success_msg: Prerequisites verified.
+        fail_msg: Use --syntax-check for syntax validation; rolling hardening requires a normal run.
+    - name: CIS 6.3 | Verify replica set health
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - '{{ cis63_health_script }}'
+        stdin: '{{ {''password'': cis63_password} | to_json }}'
+      changed_when: false
+      no_log: true
+    - name: CIS 6.3 | Read runtime JavaScript setting before changes
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - '{{ cis63_runtime_script }}'
+        stdin: '{{ {''password'': cis63_password} | to_json }}'
+      register: cis63_runtime_before
+      changed_when: false
+      no_log: true
+    - name: CIS 6.3 | Read MongoDB configuration
+      ansible.builtin.slurp:
+        src: /etc/mongod.conf
+      register: cis63_config_file
+      no_log: true
+    - name: CIS 6.3 | Parse configuration
+      ansible.builtin.set_fact:
+        cis63_config: '{{ cis63_config_file.content | b64decode | from_yaml }}'
+      no_log: true
+    - name: CIS 6.3 | Disable JavaScript in MongoDB configuration
+      ansible.builtin.copy:
+        content: |-
+          {{ cis63_config
+             | combine({'security': {'javascriptEnabled': false}}, recursive=true)
+             | to_nice_yaml(indent=2, sort_keys=false) }}
+        dest: /etc/mongod.conf
+        owner: root
+        group: mongodb
+        mode: '0640'
+        backup: true
+        validate: /usr/bin/mongod --config %s --outputConfig
+      register: cis63_change
+      when: (cis63_config.get('security') or {}) .get('javascriptEnabled', true) is not sameas false
+      no_log: true
+      diff: false
+    - name: CIS 6.3 | Restart MongoDB when required
+      ansible.builtin.systemd:
+        name: mongod
+        state: restarted
+      register: cis63_restart
+      when: (cis63_change.changed | default(false)) or (cis63_runtime_before.stdout | trim != 'false')
+    - name: CIS 6.3 | Wait for MongoDB port
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: 27018
+        timeout: 60
+    - name: CIS 6.3 | Verify runtime JavaScript is disabled
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - '{{ cis63_runtime_script }}'
+        stdin: '{{ {''password'': cis63_password} | to_json }}'
+      register: cis63_verify
+      changed_when: false
+      until:
+        - cis63_verify.rc == 0
+        - cis63_verify.stdout | trim == 'false'
+      retries: 15
+      delay: 2
+      no_log: true
+    - name: CIS 6.3 | Wait for healthy replication
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - '{{ cis63_health_script }}'
+        stdin: '{{ {''password'': cis63_password} | to_json }}'
+      register: cis63_health
+      changed_when: false
+      until: cis63_health.rc == 0
+      retries: 30
+      delay: 2
+      no_log: true
+    - name: CIS 6.3 | Display operation result
+      ansible.builtin.debug:
+        msg:
+          control: '6.3'
+          description: Disable server-side JavaScript
+          node: '{{ inventory_hostname }}'
+          assessment: REVIEW_REQUIRED
+          audit_result:
+            configuration_changed: '{{ cis63_change.changed | default(false) }}'
+            service_restarted: '{{ cis63_restart.changed | default(false) }}'
+            javascriptEnabled_before: '{{ cis63_runtime_before.stdout | trim }}'
+            javascriptEnabled_after: '{{ cis63_verify.stdout | trim }}'
+            replica_set: HEALTHY

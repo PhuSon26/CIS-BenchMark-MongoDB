@@ -1,0 +1,39 @@
+---
+- name: CIS 7.1 | Audit keyfile permissions
+  hosts: mongodb_nodes
+  become: true
+  gather_facts: false
+  tasks:
+    - name: CIS 7.1 | Read MongoDB configuration
+      ansible.builtin.slurp:
+        src: /etc/mongod.conf
+      register: cis71_config
+      no_log: true
+    - name: CIS 7.1 | Get configured keyfile path
+      ansible.builtin.set_fact:
+        cis71_path: |-
+          {{ ((cis71_config.content | b64decode | from_yaml)
+              .get('security') or {}).get('keyFile', '') }}
+    - name: CIS 7.1 | Inspect configured keyfile
+      ansible.builtin.stat:
+        path: '{{ cis71_path }}'
+        follow: false
+        get_checksum: false
+        get_mime: false
+      register: cis71_key
+      when: cis71_path | length > 0
+    - name: CIS 7.1 | Display audit evidence
+      ansible.builtin.debug:
+        msg:
+          control: '7.1'
+          description: Ensure appropriate key file permissions are set
+          node: '{{ inventory_hostname }}'
+          assessment: REVIEW_REQUIRED
+          audit_result:
+            keyfile: '{{ cis71_path }}'
+            exists: '{{ cis71_key.stat.exists | default(false) }}'
+            is_regular_file: '{{ cis71_key.stat.isreg | default(false) }}'
+            is_symlink: '{{ cis71_key.stat.islnk | default(false) }}'
+            mode: '{{ cis71_key.stat.mode | default(''MISSING'') }}'
+            owner: '{{ cis71_key.stat.pw_name | default(''UNKNOWN'') }}'
+            group: '{{ cis71_key.stat.gr_name | default(''UNKNOWN'') }}'
