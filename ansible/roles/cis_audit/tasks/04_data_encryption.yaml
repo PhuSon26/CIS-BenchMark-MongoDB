@@ -88,6 +88,7 @@
   ansible.builtin.debug:
     msg:
       control: "4.1"
+      description: "Data Encryption"
       node: "{{ inventory_hostname }}"
       tls_mode: "{{ cis_4_tls_mode }}"
       disabled_protocols: "{{ cis_4_disabled_csv if (cis_4_disabled_csv | length) > 0 else 'NOT_DECLARED' }}"
@@ -123,6 +124,7 @@
   ansible.builtin.debug:
     msg:
       control: "4.2"
+      description: "Data Encryption"
       node: "{{ inventory_hostname }}"
       tls_mode: "{{ cis_4_tls_mode }}"
       disabled_protocols: "{{ cis_4_disabled_csv if (cis_4_disabled_csv | length) > 0 else 'NOT_DECLARED' }}"

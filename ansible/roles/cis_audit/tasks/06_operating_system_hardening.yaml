@@ -27,7 +27,8 @@
   ansible.builtin.debug:
     msg:
       control: '6.1'
-      description: Ensure MongoDB uses a non-default port
+      description: "Operating System Hardening"
+      recomendation: Ensure MongoDB uses a non-default port
       node: '{{ inventory_hostname }}'
       assessment: |-
         {{
@@ -75,7 +76,8 @@
   ansible.builtin.debug:
     msg:
       control: '6.2'
-      description: Ensure operating system resource limits are set for MongoDB
+      description: "Operating System Hardening"
+      recomendation: Ensure operating system resource limits are set for MongoDB
       node: '{{ inventory_hostname }}'
       assessment: REVIEW_REQUIRED
       audit_result:
@@ -130,7 +132,8 @@
   ansible.builtin.debug:
     msg:
       control: "6.3"
-      description: Ensure server-side scripting is disabled if not needed
+      description: "Operating System Hardening"
+      recomendation: Ensure server-side scripting is disabled if not needed
       node: "{{ inventory_hostname }}"
       assessment: REVIEW_REQUIRED
       audit_result: "{{ cis63_result.stdout | from_json }}"

@@ -93,6 +93,7 @@
   ansible.builtin.debug:
     msg:
       control: "5.1"
+      description: "Audit Logging"
       node: "{{ inventory_hostname }}"
       edition: "{{ cis_5_1_edition }}"
       server_version: "{{ cis_5_1_server_version }}"
@@ -194,6 +195,7 @@
   ansible.builtin.debug:
     msg:
       control: "5.3"
+      description: "Audit Logging"
       node: "{{ inventory_hostname }}"
       edition: "{{ cis_5_3_edition }}"
       server_version: "{{ cis_5_3_server_version }}"
@@ -257,6 +259,7 @@
   ansible.builtin.debug:
     msg:
       control: "5.4"
+      description: "Audit Logging"
       node: "{{ inventory_hostname }}"
       log_append: "{{ cis_5_4_log_append_raw }}"
       assessment: "{{ cis_5_4_assessment }}"

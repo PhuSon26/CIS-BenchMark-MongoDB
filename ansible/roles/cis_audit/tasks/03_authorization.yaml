@@ -39,7 +39,8 @@
   ansible.builtin.debug:
     msg:
       control: "3.1"
-      description: "Ensure least privilege for database accounts"
+      description: "Authorization"
+      recomendation: "Ensure least privilege for database accounts"
       assessment: "REVIEW_REQUIRED"
       node: "{{ inventory_hostname }}"
       total_accounts: >-
@@ -103,7 +104,8 @@
   ansible.builtin.debug:
     msg:
       control: "3.2"
-      description: "Ensure that role-based access control is enabled and configured appropriately"
+      description: "Authorization"
+      recomendation: "Ensure that role-based access control is enabled and configured appropriately"
       assessment: "REVIEW_REQUIRED"
       node: "{{ inventory_hostname }}"
       database: "ecommerce_db"
@@ -134,7 +136,8 @@
   ansible.builtin.debug:
     msg:
       control: "3.3"
-      description: "Ensure that MongoDB is run using a non-privileged, dedicated service account"
+      description: "Authorization"
+      recomendation: "Ensure that MongoDB is run using a non-privileged, dedicated service account"
       assessment: "REVIEW_REQUIRED"
       node: "{{ inventory_hostname }}"
       mongo_processes: "{{ cis_3_3_audit.stdout_lines }}"
@@ -217,7 +220,8 @@
   ansible.builtin.debug:
     msg:
       control: "3.5"
-      description: "Review superuser/admin roles to minimize privileged unwanted access"
+      description: "Authorization"
+      recomendation: "Review superuser/admin roles to minimize privileged unwanted access"
       node: "{{ inventory_hostname }}"
       database: "ecommerce_db"
       assessment: "REVIEW_REQUIRED"

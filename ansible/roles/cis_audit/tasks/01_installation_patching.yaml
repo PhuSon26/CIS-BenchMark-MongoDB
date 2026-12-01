@@ -8,6 +8,7 @@
   ansible.builtin.debug:
     msg:
       control: "1.1"
+      description: "Installation and Patching"
       recomendation: "Ensure the appropriate MongoDB software version/patches are installed"
       node: "{{ inventory_hostname }}"
       server_version: >-

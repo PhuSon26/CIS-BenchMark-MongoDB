@@ -25,7 +25,8 @@
   ansible.builtin.debug:
     msg:
       control: '7.1'
-      description: Ensure appropriate key file permissions are set
+      description: "File Permissions"
+      recomendation: Ensure appropriate key file permissions are set
       node: '{{ inventory_hostname }}'
       assessment: REVIEW_REQUIRED
       audit_result:
@@ -49,7 +50,8 @@
   ansible.builtin.debug:
     msg:
       control: '7.2'
-      description: Ensure appropriate database file permissions are set
+      description: "File Permissions"
+      recomendation: Ensure appropriate database file permissions are set
       node: '{{ inventory_hostname }}'
       assessment: REVIEW_REQUIRED
       audit_result:

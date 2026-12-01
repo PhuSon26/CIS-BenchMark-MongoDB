@@ -60,12 +60,12 @@
         dest: "{{ report_file }}"
         mode: '0644'
         content: |
-          control_id,description,node,assessment,recommendation
+          control_id,node,description,recommendation,assessment
           {% for host in audit_hosts %}
           {% for row in hostvars[host].cis_csv_rows | default([]) %}
-          "{{ ('CIS ' ~ (row.control | default(''))) | replace('"', '""') }}","{{ row.description | default('') 
-          | replace('"', '""') }}","{{ row.node | default(host) | replace('"', '""') }}","{{ row.assessment | default('UNKNOWN') 
-          | replace('"', '""') }}","{{ row.recommendation | default(row.recomendation | default('')) | replace('"', '""') }}"
+          "{{ ('CIS ' ~ (row.control | default(''))) | replace('"', '""') }}","{{ row.node | default(host) 
+          | replace('"', '""') }}","{{ row.description | default('') | replace('"', '""') }}","{{ row.recommendation | default(row.recomendation | default('')) 
+          | replace('"', '""') }}","{{ row.assessment | default('UNKNOWN') | replace('"', '""') }}"
           {% endfor %}
           {% endfor %}
     

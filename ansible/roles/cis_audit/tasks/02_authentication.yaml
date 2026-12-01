@@ -11,6 +11,8 @@
   ansible.builtin.debug:
     msg:
       control: "2.1"
+      description: "Authentication"
+      recomendation: "Ensure Authentication is configured"
       node: "{{ inventory_hostname }}"
       assessment: "{{ 'PASS' if cis_2_1_auth_check.rc == 0 else 'FAIL' }}"
       remediation_performed: false
@@ -28,6 +30,8 @@
   ansible.builtin.debug:
     msg:
       control: "2.2"
+      description: "Authentication"
+      recomendation: "Ensure that MongoDB does not bypass authentication via the localhost exception"
       node: "{{ inventory_hostname }}"
       assessment: "{{ 'PASS' if cis_2_1_localhost_bypass_check.stdout is search('enableLocalhostAuthBypass:\\s*false') else 'FAIL' }}"
       remediation_performed: false
