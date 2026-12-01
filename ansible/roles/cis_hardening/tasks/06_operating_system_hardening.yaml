@@ -1,1 +1,207 @@
 ### CIS 6 Operating System Hardening ###
+### CIS 6.1 | Change one secondary MongoDB port ###
+- name: CIS 6.1 | Set migration variables
+  ansible.builtin.set_fact:
+    cis61_primary: mongodb1
+    cis61_primary_port: 27017
+    cis61_new_port: 27018
+    cis61_target_ip: '{{ hostvars[inventory_hostname].ansible_host }}'
+
+- name: CIS 6.1 | Require exactly one target separate from the primary
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all | length == 1
+      - inventory_hostname != cis61_primary
+      - cis61_new_port | int > 1023
+      - cis61_new_port | int < 65536
+      - cis61_new_port | int != 27017
+      - not ansible_check_mode
+    fail_msg: Run normally against exactly one secondary.
+    success_msg: Prerequisites verified.
+
+- name: CIS 6.1 | Check primary and replica set health before changing anything
+  ansible.builtin.command:
+    argv:
+      - mongosh
+      - --quiet
+      - --host
+      - 127.0.0.1
+      - --port
+      - '{{ cis61_primary_port | string }}'
+      - --eval
+      - |
+        const s = rs.status();
+
+        if (s.set !== "rs0" || s.myState !== 1) {
+          throw new Error("Expected rs0 primary is not primary");
+        }
+
+        if (s.members.length !== 3 ||
+            !s.members.every(m =>
+              m.health === 1 &&
+              ["PRIMARY", "SECONDARY"].includes(m.stateStr))) {
+          throw new Error("All three members must be healthy");
+        }
+
+        const target = s.members.find(
+          m => m.name.split(":")[0] === "{{ cis61_target_ip }}"
+        );
+
+        if (!target || target.stateStr !== "SECONDARY") {
+          throw new Error("Target must currently be a secondary");
+        }
+
+        print(JSON.stringify({
+          target_port: Number(target.name.split(":")[1]),
+          members: s.members.map(m => ({
+            name: m.name,
+            state: m.stateStr,
+            health: m.health
+          }))
+        }));
+  delegate_to: '{{ cis61_primary }}'
+  register: cis61_before
+  changed_when: false
+
+- name: CIS 6.1 | Require the new port to be unused before migration
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: '{{ cis61_new_port }}'
+    state: stopped
+    timeout: 2
+  when: (cis61_before.stdout | from_json).target_port != (cis61_new_port | int)
+
+- name: CIS 6.1 | Read current configuration
+  ansible.builtin.slurp:
+    src: /etc/mongod.conf
+  register: cis61_config
+  no_log: true
+
+- name: CIS 6.1 | Require the port line layout used by this lab
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          cis61_config.content | b64decode
+          | regex_findall('(?m)^  port:[ \t]*[0-9]+[ \t]*$')
+          | length
+        ) == 1
+    fail_msg: Inspect mongod.conf; expected exactly one two-space port line.
+    success_msg: Prerequisites verified.
+
+- name: CIS 6.1 | Back up and validate the new port configuration
+  ansible.builtin.lineinfile:
+    path: /etc/mongod.conf
+    regexp: '^  port:[ \t]*[0-9]+[ \t]*$'
+    line: '  port: {{ cis61_new_port | int }}'
+    backup: true
+    validate: /usr/bin/mongod --config %s --outputConfig
+  register: cis61_port_change
+  no_log: true
+
+- name: CIS 6.1 | Restart the selected secondary when its port changed
+  ansible.builtin.systemd:
+    name: mongod
+    state: restarted
+  when: cis61_port_change.changed
+
+- name: CIS 6.1 | Verify the Controller can reach the new port
+  ansible.builtin.wait_for:
+    host: '{{ cis61_target_ip }}'
+    port: '{{ cis61_new_port }}'
+    state: started
+    timeout: 60
+  delegate_to: localhost
+
+- name: CIS 6.1 | Update only this member address on the primary
+  ansible.builtin.command:
+    argv:
+      - mongosh
+      - --quiet
+      - --host
+      - 127.0.0.1
+      - --port
+      - '{{ cis61_primary_port | string }}'
+      - --eval
+      - |
+        const cfg = rs.conf();
+        const matches = cfg.members.filter(
+          m => m.host.split(":")[0] === "{{ cis61_target_ip }}"
+        );
+
+        if (matches.length !== 1) {
+          throw new Error("Expected exactly one matching member");
+        }
+
+        const desired =
+          "{{ cis61_target_ip }}:{{ cis61_new_port | int }}";
+
+        if (matches[0].host === desired) {
+          print("CIS61_NO_CHANGE");
+        } else {
+          matches[0].host = desired;
+
+          const result = rs.reconfig(cfg, {maxTimeMS: 60000});
+
+          if (result.ok !== 1) {
+            throw new Error(JSON.stringify(result));
+          }
+
+          print("CIS61_RECONFIGURED");
+        }
+  delegate_to: '{{ cis61_primary }}'
+  register: cis61_reconfig
+  changed_when: "'CIS61_RECONFIGURED' in cis61_reconfig.stdout"
+
+- name: CIS 6.1 | Wait for the migrated secondary and healthy replica set
+  ansible.builtin.command:
+    argv:
+      - mongosh
+      - --quiet
+      - --host
+      - 127.0.0.1
+      - --port
+      - '{{ cis61_primary_port | string }}'
+      - --eval
+      - |
+        const s = rs.status();
+
+        print(JSON.stringify(s.members.map(m => ({
+          name: m.name,
+          state: m.stateStr,
+          health: m.health
+        }))));
+
+        const target = s.members.find(
+          m => m.name ===
+            "{{ cis61_target_ip }}:{{ cis61_new_port | int }}"
+        );
+
+        if (![1, 2].includes(s.myState) ||
+            s.members.length !== 3 ||
+            s.members.filter(m => m.stateStr === "PRIMARY").length !== 1 ||
+            !s.members.every(m =>
+              m.health === 1 &&
+              ["PRIMARY", "SECONDARY"].includes(m.stateStr)) ||
+            !target ||
+            !["PRIMARY", "SECONDARY"].includes(target.stateStr)) {
+          throw new Error("Waiting for healthy replica set");
+        }
+  delegate_to: '{{ cis61_primary }}'
+  register: cis61_after
+  changed_when: false
+  until: cis61_after.rc == 0
+  retries: 30
+  delay: 2
+
+- name: CIS 6.1 | Display operation result
+  ansible.builtin.debug:
+    msg:
+      control: '6.1'
+      description: Change one secondary MongoDB port
+      node: '{{ inventory_hostname }}'
+      assessment: NOT_ASSESSED
+      audit_result:
+        configured_port_changed: '{{ cis61_port_change.changed | default(false) }}'
+        replica_config_changed: '{{ cis61_reconfig.changed | default(false) }}'
+        members: '{{ cis61_after.stdout | from_json }}'
