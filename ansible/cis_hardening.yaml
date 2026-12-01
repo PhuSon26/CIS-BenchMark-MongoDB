@@ -1,4 +1,8 @@
 ---
+# CIS Benchmark hardening - modifies /etc/mongod.conf and restarts mongod.
+# Part 2 comes from the cis_hardening role (02).
+# Part 4 (Transport Encryption 4.1-4.5) and Part 5 (Logging 5.1/5.3/5.4)
+# are included explicitly below so this section stays self-contained.
 - name: Apply MongoDB CIS authentication hardening
   hosts: mongodb_nodes
   become: true
@@ -6,3 +10,14 @@
   order: reverse_inventory
   roles:
     - cis_hardening
+
+  tasks:
+    - name: "CIS 4.x | Transport Encryption hardening (4.1-4.5)"
+      ansible.builtin.include_role:
+        name: cis_hardening
+        tasks_from: 04_transport_encryption.yaml
+
+    - name: "CIS 5.x | Logging hardening (5.1/5.3/5.4)"
+      ansible.builtin.include_role:
+        name: cis_hardening
+        tasks_from: 05_logging.yaml

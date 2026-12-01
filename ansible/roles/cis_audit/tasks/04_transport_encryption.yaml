@@ -343,7 +343,7 @@
   ansible.builtin.set_fact:
     cis_4_5_note: >-
       {{
-        'Encryption at rest is Enterprise-only - not applicable to Community edition'
+        'This feature is only for Enterprise edition - not applicable to Community edition'
         if cis_4_5_edition != 'enterprise'
         else (
           'security.enableEncryption is set with encryptionKeyFile/KMIP - data at rest is encrypted'
@@ -370,5 +370,6 @@
       note: "{{ cis_4_5_note }}"
       recomendation: >-
         Enable security.enableEncryption with encryptionKeyFile (local keyfile)
-        or KMIP in /etc/mongod.conf and restart mongod (Enterprise only).
+        or KMIP in /etc/mongod.conf and restart mongod.
+        This feature is only for Enterprise edition.
       remediation_performed: false

@@ -100,13 +100,13 @@
       node: "{{ inventory_hostname }}"
       control: "5.1"
       edition: "{{ cis_5_1_edition }}"
-      destination_value: "{{ 'syslog' if cis_5_1_edition == 'enterprise' else 'NOT_APPLICABLE (Community edition)' }}"
+      destination_value: "{{ 'syslog' if cis_5_1_edition == 'enterprise' else 'NOT_APPLICABLE' }}"
       remediation_performed: "{{ (cis_5_1_remediation.changed or cis_5_1_auditlog_section.changed) if cis_5_1_edition == 'enterprise' else false }}"
       note: >-
         {{
           'auditLog.destination is set to syslog - system activity is audited.'
           if cis_5_1_edition == 'enterprise'
-          else 'Skipped - auditLog is Enterprise-only and Community mongod would fail to start with it configured.'
+          else 'This feature is only for Enterprise edition - not applicable to Community edition.'
         }}
 
 
@@ -139,7 +139,7 @@
         else 'community'
       }}
 
-- name: "CIS 5.3 | Ensure systemLog section exists"
+- name: "CIS 5.3 | Ensure systemLog section exists (Enterprise only)"
   ansible.builtin.lineinfile:
     path: /etc/mongod.conf
     regexp: '^[ \t]*systemLog:[ \t]*$'
@@ -147,8 +147,9 @@
     state: present
     insertbefore: BOTTOM
   register: cis_5_3_systemlog_section
+  when: cis_5_3_edition == 'enterprise'
 
-- name: "CIS 5.3 | Ensure systemLog.quiet is set to false"
+- name: "CIS 5.3 | Ensure systemLog.quiet is set to false (Enterprise only)"
   ansible.builtin.lineinfile:
     path: /etc/mongod.conf
     regexp: '^[ \t]*quiet:[ \t]*(true|false)[ \t]*$'
@@ -156,8 +157,9 @@
     state: present
     insertafter: '^[ \t]*systemLog:[ \t]*$'
   register: cis_5_3_remediation
+  when: cis_5_3_edition == 'enterprise'
 
-- name: "CIS 5.3 | Validate MongoDB configuration"
+- name: "CIS 5.3 | Validate MongoDB configuration (Enterprise only)"
   ansible.builtin.command:
     argv:
       - mongod
@@ -168,18 +170,19 @@
   changed_when: false
   failed_when: false
   no_log: true
+  when: cis_5_3_edition == 'enterprise'
 
-- name: "CIS 5.3 | Abort if configuration is invalid"
+- name: "CIS 5.3 | Abort if configuration is invalid (Enterprise only)"
   ansible.builtin.fail:
     msg: "Invalid MongoDB configuration after applying CIS 5.3 - check /etc/mongod.conf"
-  when: cis_5_3_validation.rc != 0
+  when: cis_5_3_edition == 'enterprise' and cis_5_3_validation.rc != 0
 
-- name: "CIS 5.3 | Verify systemLog.quiet is false in effective config"
+- name: "CIS 5.3 | Verify systemLog.quiet is false in effective config (Enterprise only)"
   ansible.builtin.assert:
     that:
       - "(cis_5_3_effective_quiet | string | lower) in ['false', 'not_found']"
     fail_msg: "systemLog.quiet is not false after remediation"
-  when: cis_5_3_validation.rc == 0
+  when: cis_5_3_edition == 'enterprise' and cis_5_3_validation.rc == 0
   vars:
     cis_5_3_effective_quiet: >-
       {%- set cfg = (cis_5_3_validation.stdout | from_yaml)
@@ -188,19 +191,19 @@
       {%- set slog = (cfg | default({}, true)).get('systemLog') or {} -%}
       {{- slog.get('quiet', 'NOT_FOUND') -}}
 
-- name: "CIS 5.3 | Restart MongoDB when configuration changes"
+- name: "CIS 5.3 | Restart MongoDB when configuration changes (Enterprise only)"
   ansible.builtin.systemd:
     name: mongod
     state: restarted
-  when: cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed
+  when: cis_5_3_edition == 'enterprise' and (cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed)
 
-- name: "CIS 5.3 | Wait for MongoDB port"
+- name: "CIS 5.3 | Wait for MongoDB port (Enterprise only)"
   ansible.builtin.wait_for:
     host: "{{ ansible_host }}"
     port: 27017
     state: started
     timeout: 90
-  when: cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed
+  when: cis_5_3_edition == 'enterprise' and (cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed)
 
 - name: "CIS 5.3 | Display hardening result"
   ansible.builtin.debug:
@@ -208,11 +211,15 @@
       node: "{{ inventory_hostname }}"
       control: "5.3"
       edition: "{{ cis_5_3_edition }}"
-      quiet_value: "false"
-      remediation_performed: "{{ cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed }}"
+      quiet_value: "{{ 'false' if cis_5_3_edition == 'enterprise' else 'NOT_APPLICABLE' }}"
+      remediation_performed: "{{ (cis_5_3_remediation.changed or cis_5_3_systemlog_section.changed) if cis_5_3_edition == 'enterprise' else false }}"
       note: >-
-        systemLog.quiet is set to false so that connection, authentication and
-        replication events are logged.
+        {{
+          'systemLog.quiet is set to false so that connection, authentication and
+           replication events are logged.'
+          if cis_5_3_edition == 'enterprise'
+          else 'This feature is only for Enterprise edition - not applicable to Community edition.'
+        }}
 
 
 # 5.4 Ensure that new entries are appended to the end of the log

@@ -70,7 +70,7 @@
   ansible.builtin.set_fact:
     cis_5_1_note: >-
       {{
-        'System activity auditing is not applicable to Community edition'
+        'This feature is only for Enterprise edition - not applicable to Community edition'
         if cis_5_1_edition != 'enterprise'
         else (
           'auditLog.destination is set - system activity is audited'
@@ -100,7 +100,9 @@
       destination_value: "{{ cis_5_1_dest_raw }}"
       assessment: "{{ cis_5_1_assessment }}"
       note: "{{ cis_5_1_note }}"
-      recomendation: "Set auditLog.destination to syslog, console or file in /etc/mongod.conf (Enterprise only)"
+      recomendation: >-
+        Set auditLog.destination to syslog, console or file in /etc/mongod.conf.
+        This feature is only for Enterprise edition.
       remediation_performed: false
 
 
@@ -176,12 +178,16 @@
   ansible.builtin.set_fact:
     cis_5_3_note: >-
       {{
-        'systemLog.quiet is explicitly set to false'
-        if (cis_5_3_quiet_raw is false) or (cis_5_3_quiet_norm == 'false')
+        'This feature is only for Enterprise edition - not applicable to Community edition'
+        if cis_5_3_edition != 'enterprise'
         else (
-          'systemLog.quiet is not declared - MongoDB default is false'
-          if cis_5_3_quiet_norm == 'not_found'
-          else 'systemLog.quiet is enabled - connection, authentication and replication events are not logged'
+          'systemLog.quiet is explicitly set to false'
+          if (cis_5_3_quiet_raw is false) or (cis_5_3_quiet_norm == 'false')
+          else (
+            'systemLog.quiet is not declared - MongoDB default is false'
+            if cis_5_3_quiet_norm == 'not_found'
+            else 'systemLog.quiet is enabled - connection, authentication and replication events are not logged'
+          )
         )
       }}
 
@@ -202,7 +208,9 @@
       quiet_value: "{{ cis_5_3_quiet_raw }}"
       assessment: "{{ cis_5_3_assessment }}"
       note: "{{ cis_5_3_note }}"
-      recomendation: "Set systemLog.quiet to false in /etc/mongod.conf"
+      recomendation: >-
+        Set systemLog.quiet to false in /etc/mongod.conf.
+        This feature is only for Enterprise edition.
       remediation_performed: false
 
 

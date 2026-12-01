@@ -250,8 +250,9 @@
   ansible.builtin.fail:
     msg: >-
       CIS 4.5 enforcement requested (cis_4_5_enforce=true) but this node is
-      Community edition - encryption at rest (security.enableEncryption) is
-      Enterprise-only and Community mongod would fail to start with it configured.
+      Community edition. This feature is only for Enterprise edition - encryption at rest
+      (security.enableEncryption) is not available and Community mongod would
+      fail to start with it configured.
   when:
     - cis_4_5_enforce | bool
     - (cis_4_5_h_edition | default('community')) != 'enterprise'
@@ -463,7 +464,7 @@
       - "((cis_4_5_effective_key_file | string) not in ['NOT_FOUND', '']) or ((cis_4_5_effective_kmip_server | string) not in ['NOT_FOUND', ''])"
     fail_msg: >-
       security.enableEncryption must be true with encryptionKeyFile or KMIP
-      configured so data at rest is encrypted (control 4.5, Enterprise only)
+      configured so data at rest is encrypted (control 4.5, This feature is only for Enterprise edition)
   when:
     - cis_4_validation.rc == 0
     - cis_4_5_enforce | default(false) | bool
@@ -553,7 +554,7 @@
       control_4_5: >-
         {{ 'PASS - encryption at rest is enabled (enableEncryption: ' + (cis_4_5_effective_enable_raw | string) + ')'
            if (((cis_4_5_effective_enable_raw | string | trim | lower) in ['true', '1', 'yes']) or (cis_4_5_effective_enable_raw is true))
-           else 'SKIPPED - encryption at rest enforcement is opt-in (cis_4_5_enforce=false, Enterprise + keyfile/KMIP required); value is ' + (cis_4_5_effective_enable_raw | string) }}
+           else 'SKIPPED - This feature is only for Enterprise edition - encryption at rest enforcement is opt-in (cis_4_5_enforce=false, keyfile/KMIP required); value is ' + (cis_4_5_effective_enable_raw | string) }}
       fips_mode: "{{ cis_4_4_effective_fips_raw }}"
       enable_encryption: "{{ cis_4_5_effective_enable_raw }}"
       encryption_key_file: "{{ cis_4_5_effective_key_file }}"
