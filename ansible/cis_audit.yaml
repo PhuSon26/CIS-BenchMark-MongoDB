@@ -60,13 +60,13 @@
         dest: "{{ report_file }}"
         mode: '0644'
         content: |
-          control_id,description,node,assessment,details,recommendation,remediation_performed
+          control_id,description,node,assessment,note,recommendation,remediation_performed
           {% for host in audit_hosts %}
           {% for row in hostvars[host].cis_csv_rows | default([]) %}
-          "{{ row.control | default('') | replace('"', '""') }}","{{ row.description | default('') | replace('"', '""') }}","{{ row.node | default(host) 
-          | replace('"', '""') }}","{{ row.assessment | default('UNKNOWN') 
-          | replace('"', '""') }}","{{ row | to_json | replace('"', '""') }}","{{ row.recommendation | default(row.recomendation | default('')) 
-          | replace('"', '""') }}","{{ row.remediation_performed | default(false) }}"
+          "{{ row.control | default('') | replace('"', '""') }}","{{ row.description | default('') 
+          | replace('"', '""') }}","{{ row.node | default(host) | replace('"', '""') }}","{{ row.assessment | default('UNKNOWN') 
+          | replace('"', '""') }}","{{ row.note | default('') | replace('"', '""') }}","{{ row.recommendation | default(row.recomendation | default('')) 
+          | replace('"', '""') }}","{{ row.remediation_performed | default(false) | string | lower }}"
           {% endfor %}
           {% endfor %}
     
