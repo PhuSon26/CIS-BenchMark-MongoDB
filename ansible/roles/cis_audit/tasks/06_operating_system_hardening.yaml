@@ -88,32 +88,47 @@
       - /usr/bin/python3
       - -c
       - |
-        import json, sys
+        import json
+        import os
         from pymongo import MongoClient
 
-        credentials = json.load(sys.stdin)
+        options = {}
+
+        if os.environ["MONGODB_AUDIT_PASSWORD"]:
+            options.update(
+                username=os.environ["MONGODB_AUDIT_USERNAME"],
+                password=os.environ["MONGODB_AUDIT_PASSWORD"],
+                authSource="admin"
+            )
+
         with MongoClient(
-            "127.0.0.1", 27018,
-            username="cis_lab_admin",
-            password=credentials["password"],
-            authSource="admin",
+            "127.0.0.1",
+            int(os.environ["MONGODB_PORT"]),
             directConnection=True,
-            serverSelectionTimeoutMS=10000
+            serverSelectionTimeoutMS=10000,
+            **options
         ) as client:
-            opts = client.admin.command("getCmdLineOpts")["parsed"]
-            enabled = opts.get("security", {}).get("javascriptEnabled", True)
-            print(json.dumps(enabled))
-  stdin: '{{ {"password": cis63_password} | to_json }}'
-  register: cis63_js
+            parsed = client.admin.command("getCmdLineOpts")["parsed"]
+            enabled = parsed.get("security", {}).get(
+                "javascriptEnabled", True
+            )
+
+            print(json.dumps({
+                "port": int(os.environ["MONGODB_PORT"]),
+                "javascriptEnabled": enabled
+            }))
+  environment:
+    MONGODB_PORT: "{{ mongodb_configured_port | string }}"
+    MONGODB_AUDIT_USERNAME: "{{ cis63_username }}"
+    MONGODB_AUDIT_PASSWORD: "{{ cis63_password }}"
+  register: cis63_result
   changed_when: false
-  no_log: true
 
 - name: CIS 6.3 | Display audit evidence
   ansible.builtin.debug:
     msg:
-      control: '6.3'
+      control: "6.3"
       description: Ensure server-side scripting is disabled if not needed
-      node: '{{ inventory_hostname }}'
+      node: "{{ inventory_hostname }}"
       assessment: REVIEW_REQUIRED
-      audit_result:
-        javascriptEnabled: '{{ cis63_js.stdout | trim }}'
+      audit_result: "{{ cis63_result.stdout | from_json }}"

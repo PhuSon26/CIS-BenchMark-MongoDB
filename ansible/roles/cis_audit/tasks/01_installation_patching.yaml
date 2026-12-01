@@ -1,8 +1,5 @@
 - name: "CIS 1.1 | Collect MongoDB server version"
-  ansible.builtin.command:
-    argv:
-      - mongod
-      - --version
+  ansible.builtin.shell: mongod --version | grep 'db version'
   register: cis_1_1_server_version
   changed_when: false
   failed_when: false

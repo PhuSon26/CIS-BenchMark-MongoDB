@@ -141,38 +141,6 @@
     - cis_3_3_audit.stdout | length > 0
   tags: cis_3_3
 
-### CIS 3.4 Ensure that each role for each MongoDB database is needed and grants only the necessary privileges (Manual)  ###
-- name: "CIS 3.4 | Collect roles and privileges"
-  ansible.builtin.command:
-    argv:
-      - mongosh
-      - --quiet
-      - --host
-      - 127.0.0.1
-      - --port
-      - "27017"
-      - --username
-      - MongoAdmin
-      - --password
-      - "{{ mongodb_admin_password }}"
-      - --authenticationDatabase
-      - admin
-      - --eval
-      - 'db.runCommand({ rolesInfo: 1, showPrivileges: true, showBuiltinRoles: true })'
-  register: cis_3_4_audit
-  changed_when: false
-  failed_when: false
-  no_log: true
-  tags: cis_3_4
-
-- name: "CIS 3.4 | Display audit result"
-  ansible.builtin.debug:
-    msg:
-      control: "3.4"
-      node: "{{ inventory_hostname }}"
-      assessment: "REVIEW_REQUIRED"
-      remediation_performed: false
-  tags: cis_3_4
 ### CIS 3.5 Review Superuser/Admin Roles (Manual) ###
 - name: "CIS 3.5 | Audit privileged role assignments"
   ansible.builtin.command:
