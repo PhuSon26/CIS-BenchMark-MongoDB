@@ -44,6 +44,10 @@
 - name: Generate Audit CSV Report
   hosts: localhost
   gather_facts: false
+  vars:
+    report_dir: "{{ playbook_dir | dirname }}/reports"
+    report_file: "{{ report_dir }}/report.csv"
+    audit_hosts: "{{ groups['mongodb_nodes'] }}"
   tasks:
     - name: Create reports directory
       ansible.builtin.file:
