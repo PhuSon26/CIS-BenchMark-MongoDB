@@ -19,3 +19,4 @@ tfplan
 ansible/files/mongodb-keyfile
 
 cis-keypair.pem
+*.log
