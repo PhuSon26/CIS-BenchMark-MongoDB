@@ -42,6 +42,7 @@
       audit_result:
         configured_port: '{{ mongodb_configured_port }}'
         source: /etc/mongod.conf
+  register: cis_report_6_1
 
 ### CIS 6.2 Ensure that operating system resource limits are set for MongoDB (Manual) ###
 - name: CIS 6.2 | Get MongoDB process ID
@@ -80,6 +81,7 @@
       audit_result:
         pid: '{{ mongodb_pid.stdout | trim }}'
         limits: '{{ mongodb_limits.stdout_lines | select("match", "^Max (cpu time|file size|resident set|address space|processes|open files)") | list }}'
+  register: cis_report_6_2
 
 ### CIS 6.3 Ensure that server-side scripting is disabled if not needed (Manual) ###
 - name: CIS 6.3 | Read runtime JavaScript setting
@@ -132,3 +134,4 @@
       node: "{{ inventory_hostname }}"
       assessment: REVIEW_REQUIRED
       audit_result: "{{ cis63_result.stdout | from_json }}"
+  register: cis_report_6_3

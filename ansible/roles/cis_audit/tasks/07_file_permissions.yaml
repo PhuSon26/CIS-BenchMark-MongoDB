@@ -36,6 +36,7 @@
         mode: '{{ cis71_key.stat.mode | default("MISSING") }}'
         owner: '{{ cis71_key.stat.pw_name | default("UNKNOWN") }}'
         group: '{{ cis71_key.stat.gr_name | default("UNKNOWN") }}'
+  register: cis_report_7_1
 
 ### CIS 7.2 Ensure appropriate database file permissions are set (Manual) ###
 - name: CIS 7.2 | Inspect database directory
@@ -59,3 +60,4 @@
         mode: '{{ cis72_dir.stat.mode | default("MISSING") }}'
         owner: '{{ cis72_dir.stat.pw_name | default("UNKNOWN") }}'
         group: '{{ cis72_dir.stat.gr_name | default("UNKNOWN") }}'
+  register: cis_report_7_2

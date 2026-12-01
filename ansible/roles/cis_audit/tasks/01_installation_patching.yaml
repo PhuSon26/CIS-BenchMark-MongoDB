@@ -14,3 +14,4 @@
         {{ cis_1_1_server_version.stdout | default('NOT_FOUND') }}
       assessment: "REVIEW_REQUIRED"
       remediation_performed: false
+  register: cis_report_1_1

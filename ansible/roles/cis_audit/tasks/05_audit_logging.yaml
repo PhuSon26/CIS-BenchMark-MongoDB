@@ -1,6 +1,5 @@
 ---
 # 5.1 Ensure that system activity is audited
-
 - name: "CIS 5.1 | Collect MongoDB version and edition"
   ansible.builtin.command:
     argv:
@@ -102,10 +101,9 @@
       note: "{{ cis_5_1_note }}"
       recomendation: "Set auditLog.destination to syslog, console or file in /etc/mongod.conf (Enterprise only)"
       remediation_performed: false
-
+  register: cis_report_5_1
 
 # 5.3 Ensure that logging captures as much information as possible
-
 - name: "CIS 5.3 | Collect MongoDB version and edition"
   ansible.builtin.command:
     argv:
@@ -204,10 +202,9 @@
       note: "{{ cis_5_3_note }}"
       recomendation: "Set systemLog.quiet to false in /etc/mongod.conf"
       remediation_performed: false
-
+  register: cis_report_5_3
 
 # 5.4 Ensure that new entries are appended to the end of the log
-
 - name: "CIS 5.4 | Collect effective MongoDB configuration"
   ansible.builtin.command:
     argv:
@@ -266,3 +263,4 @@
       note: "{{ cis_5_4_note }}"
       recomendation: "Set systemLog.logAppend to true in /etc/mongod.conf"
       remediation_performed: false
+  register: cis_report_5_4

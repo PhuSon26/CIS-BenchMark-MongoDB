@@ -1,3 +1,6 @@
 mongodb_target_version: "8.0.34"
 cis63_username: cis_lab_admin
 cis63_password: "nt542_nhom5"
+report_dir: "{{ playbook_dir | dirname }}/reports"
+report_file: "{{ report_dir }}/report.csv"
+audit_hosts: "{{ groups['mongodb_nodes'] }}"

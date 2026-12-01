@@ -5,3 +5,67 @@
   gather_facts: false
   roles:
     - cis_audit
+  
+  post_tasks:
+    - name: Collect audit results from all CIS controls
+      ansible.builtin.set_fact:
+        cis_audit_messages: >-
+          {{
+            [
+              cis_report_1_1 | default({}),
+              cis_report_2_1 | default({}),
+              cis_report_2_2 | default({}),
+              cis_report_3_1 | default({}),
+              cis_report_3_2 | default({}),
+              cis_report_3_3 | default({}),
+              cis_report_3_5 | default({}),
+              cis_report_4_1 | default({}),
+              cis_report_4_2 | default({}),
+              cis_report_5_1 | default({}),
+              cis_report_5_3 | default({}),
+              cis_report_5_4 | default({}),
+              cis_report_6_1 | default({}),
+              cis_report_6_2 | default({}),
+              cis_report_6_3 | default({}),
+              cis_report_7_1 | default({}),
+              cis_report_7_2 | default({})
+            ]
+            | selectattr('msg', 'defined')
+            | map(attribute='msg')
+            | list
+            }}
+    - name: Normalize audit results
+      ansible.builtin.set_fact:
+        cis_csv_rows: >-
+          {{
+            cis_audit_messages | map('combine', {'node': inventory_hostname}) | list
+          }}
+
+- name: Generate Audit CSV Report
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create reports directory
+      ansible.builtin.file:
+        path: "{{ report_dir }}"
+        state: directory
+        mode: '0755'
+    
+    - name: Generate report.csv
+      ansible.builtin.copy:
+        dest: "{{ report_file }}"
+        mode: '0644'
+        content: |
+          control_id,description,node,assessment,details,recommendation,remediation_performed
+          {% for host in audit_hosts %}
+          {% for row in hostvars[host].cis_csv_rows | default([]) %}
+          "{{ row.control | default('') | replace('"', '""') }}","{{ row.description | default('') | replace('"', '""') }}","{{ row.node | default(host) 
+          | replace('"', '""') }}","{{ row.assessment | default('UNKNOWN') 
+          | replace('"', '""') }}","{{ row | to_json | replace('"', '""') }}","{{ row.recommendation | default(row.recomendation | default('')) 
+          | replace('"', '""') }}","{{ row.remediation_performed | default(false) }}"
+          {% endfor %}
+          {% endfor %}
+    
+    - name: Display report location
+      ansible.builtin.debug:
+        msg: "Audit report generated: {{ report_file }}"

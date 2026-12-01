@@ -56,6 +56,7 @@
           | list
         }}
   tags: cis_3_1
+  register: cis_report_3_1
 
 ### CIS 3.2 Ensure that role-based access control is enabled and configured appropriately (Manual) ###
 - name: "CIS 3.2 | Audit RBAC user assignments"
@@ -117,6 +118,7 @@
         }}
   when: cis_3_2_data is defined
   tags: cis_3_2
+  register: cis_report_3_2
 
 ### CIS 3.3 Ensure that MongoDB is run using a non-privileged, dedicated service account (Manual) ###
 - name: "CIS 3.3 | Audit MongoDB service account"
@@ -140,6 +142,7 @@
     - cis_3_3_audit.rc == 0
     - cis_3_3_audit.stdout | length > 0
   tags: cis_3_3
+  register: cis_report_3_3
 
 ### CIS 3.5 Review Superuser/Admin Roles (Manual) ###
 - name: "CIS 3.5 | Audit privileged role assignments"
@@ -222,3 +225,4 @@
       total_users_requiring_review: "{{ (cis_3_5_audit.stdout | from_json).total_users_requiring_review }}"
       audit_result: "{{ (cis_3_5_audit.stdout | from_json).audit_result }}"
   tags: cis_3_5
+  register: cis_report_3_5

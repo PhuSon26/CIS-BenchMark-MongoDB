@@ -97,6 +97,7 @@
         Set net.tls.disabledProtocols to TLS1_0,TLS1_1 in /etc/mongod.conf
         and restart mongod.
       remediation_performed: false
+  register: cis_report_4_1
 
 # 4.2 Ensure Weak Protocols are Disabled (Automated)
 
@@ -131,3 +132,4 @@
         Set net.tls.disabledProtocols to TLS1_0,TLS1_1 in /etc/mongod.conf
         and restart mongod.
       remediation_performed: false
+  register: cis_report_4_2
