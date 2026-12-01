@@ -94,3 +94,20 @@ resource "aws_vpc_security_group_egress_rule" "mongodb_outbound" {
 
   description = "Allow outbound traffic"
 }
+resource "aws_vpc_security_group_ingress_rule" "mongodb_controller_27018" {
+  security_group_id            = aws_security_group.mongodb.id
+  referenced_security_group_id = aws_security_group.controller.id
+  from_port                    = 27018
+  to_port                      = 27018
+  ip_protocol                  = "tcp"
+  description                  = "MongoDB port 27018 from Controller"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "mongodb_replication_27018" {
+  security_group_id            = aws_security_group.mongodb.id
+  referenced_security_group_id = aws_security_group.mongodb.id
+  from_port                    = 27018
+  to_port                      = 27018
+  ip_protocol                  = "tcp"
+  description                  = "MongoDB replication on port 27018"
+}
