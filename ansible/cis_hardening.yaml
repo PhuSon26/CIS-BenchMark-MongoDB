@@ -1,5 +1,5 @@
 ---
-- name: Apply MongoDB CIS authentication hardening
+- name: CIS Benchmark - Hardening
   hosts: mongodb_nodes
   become: true
   serial: 1

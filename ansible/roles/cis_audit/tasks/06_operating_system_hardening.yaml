@@ -1,0 +1,119 @@
+### CIS 6 Operating System Hardening ###
+### CIS 6.1 Ensure that MongoDB uses a non-default port (Automated) ###
+- name: CIS 6.1 | Read MongoDB configuration
+  ansible.builtin.slurp:
+    src: /etc/mongod.conf
+  register: mongodb_config_file
+  no_log: true
+
+- name: CIS 6.1 | Parse MongoDB YAML configuration
+  ansible.builtin.set_fact:
+    mongodb_config: '{{ mongodb_config_file.content | b64decode | from_yaml }}'
+  no_log: true
+
+- name: CIS 6.1 | Validate configuration structure
+  ansible.builtin.assert:
+    that:
+      - mongodb_config is mapping
+      - (mongodb_config.get('net') or {}) is mapping
+    fail_msg: MongoDB configuration has an unexpected structure.
+    success_msg: Prerequisites verified.
+
+- name: CIS 6.1 | Get configured port
+  ansible.builtin.set_fact:
+    mongodb_configured_port: "{{ (mongodb_config.get('net') or {}).get('port', 27017) }}"
+
+- name: CIS 6.1 | Display audit evidence
+  ansible.builtin.debug:
+    msg:
+      control: '6.1'
+      description: Ensure MongoDB uses a non-default port
+      node: '{{ inventory_hostname }}'
+      assessment: |-
+        {{
+          'PASS'
+          if (
+            mongodb_configured_port | int > 0
+            and mongodb_configured_port | int < 65536
+            and mongodb_configured_port | int != 27017
+          )
+          else 'FAIL'
+        }}
+      audit_result:
+        configured_port: '{{ mongodb_configured_port }}'
+        source: /etc/mongod.conf
+
+### CIS 6.2 Ensure that operating system resource limits are set for MongoDB (Manual) ###
+- name: CIS 6.2 | Get MongoDB process ID
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - mongod
+      - --property=MainPID
+      - --value
+  register: mongodb_pid
+  changed_when: false
+
+- name: CIS 6.2 | Require a running process
+  ansible.builtin.assert:
+    that:
+      - mongodb_pid.stdout | trim | int > 0
+    success_msg: Prerequisites verified.
+    fail_msg: mongod is not running; start the service before collecting process limits.
+
+- name: CIS 6.2 | Read limits of the running MongoDB process
+  ansible.builtin.command:
+    argv:
+      - cat
+      - '/proc/{{ mongodb_pid.stdout | trim }}/limits'
+  register: mongodb_limits
+  changed_when: false
+
+- name: CIS 6.2 | Display audit evidence
+  ansible.builtin.debug:
+    msg:
+      control: '6.2'
+      description: Ensure operating system resource limits are set for MongoDB
+      node: '{{ inventory_hostname }}'
+      assessment: REVIEW_REQUIRED
+      audit_result:
+        pid: '{{ mongodb_pid.stdout | trim }}'
+        limits: '{{ mongodb_limits.stdout_lines | select("match", "^Max (cpu time|file size|resident set|address space|processes|open files)") | list }}'
+
+### CIS 6.3 Ensure that server-side scripting is disabled if not needed (Manual) ###
+- name: CIS 6.3 | Read runtime JavaScript setting
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |
+        import json, sys
+        from pymongo import MongoClient
+
+        credentials = json.load(sys.stdin)
+        with MongoClient(
+            "127.0.0.1", 27018,
+            username="cis_lab_admin",
+            password=credentials["password"],
+            authSource="admin",
+            directConnection=True,
+            serverSelectionTimeoutMS=10000
+        ) as client:
+            opts = client.admin.command("getCmdLineOpts")["parsed"]
+            enabled = opts.get("security", {}).get("javascriptEnabled", True)
+            print(json.dumps(enabled))
+  stdin: '{{ {"password": cis63_password} | to_json }}'
+  register: cis63_js
+  changed_when: false
+  no_log: true
+
+- name: CIS 6.3 | Display audit evidence
+  ansible.builtin.debug:
+    msg:
+      control: '6.3'
+      description: Ensure server-side scripting is disabled if not needed
+      node: '{{ inventory_hostname }}'
+      assessment: REVIEW_REQUIRED
+      audit_result:
+        javascriptEnabled: '{{ cis63_js.stdout | trim }}'

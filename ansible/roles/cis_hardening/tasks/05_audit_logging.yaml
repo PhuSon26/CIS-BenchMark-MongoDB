@@ -1,4 +1,5 @@
 ---
+### CIS 5 Audit Logging ###
 # 5.1 Ensure that system activity is audited
 
 - name: "CIS 5.1 | Collect MongoDB version and edition"

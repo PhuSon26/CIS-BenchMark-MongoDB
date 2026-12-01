@@ -7,8 +7,14 @@
 - name: CIS 3 | Authorization
   ansible.builtin.import_tasks: 03_authorization.yaml
 
-- name: "CIS 4.1 | Transport Encryption"
-  ansible.builtin.import_tasks: 04_transport_encryption.yaml
+- name: CIS 4 | Data Encryption
+  ansible.builtin.import_tasks: 04_data_encryption.yaml
 
-- name: CIS 5.x | Logging (5.1/5.3/5.4)
-  ansible.builtin.import_tasks: 05_logging.yaml
+- name: CIS 5 | Audit Logging
+  ansible.builtin.import_tasks: 05_audit_logging.yaml
+
+- name: CIS 6 | Operating System Hardening
+  ansible.builtin.import_tasks: 06_operating_system_hardening.yaml
+
+- name: CIS 7 | File Permissions
+  ansible.builtin.import_tasks: 07_file_permissions.yaml

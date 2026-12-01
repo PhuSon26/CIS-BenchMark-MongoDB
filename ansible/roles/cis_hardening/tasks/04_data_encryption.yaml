@@ -1,4 +1,5 @@
 ---
+### CIS 4 Data Encryption ###
 - name: "CIS 4.x | Ensure net section exists"
   ansible.builtin.lineinfile:
     path: /etc/mongod.conf

@@ -1,5 +1,5 @@
 ---
-- name: CIS Benchmark - Section 1 Installation and Patching
+- name: CIS Benchmark - Audit
   hosts: mongodb_nodes
   become: true
   gather_facts: false
